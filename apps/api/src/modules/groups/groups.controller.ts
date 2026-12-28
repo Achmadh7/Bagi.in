@@ -9,11 +9,14 @@ import {
   Param,
   Patch,
   Post,
+  Query,
+  Res,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiProperty, ApiTags } from '@nestjs/swagger';
 import { IsOptional, IsString, Length } from 'class-validator';
 import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
+import type { Response } from 'express';
 import { AuthUser, CurrentUser, SupabaseJwksGuard } from '../../common/auth.guard.js';
 import {
   generateSecureToken,
@@ -22,8 +25,35 @@ import {
 } from '../../common/crypto.js';
 import { DB_TOKEN } from '../../db/client.js';
 import type { Database } from '../../db/client.js';
-import { bills, billShares, groupMembers, groups, profiles } from '../../db/schema.js';
+import {
+  billAuditLogs,
+  bills,
+  billShares,
+  groupMembers,
+  groups,
+  profiles,
+} from '../../db/schema.js';
 import { simplifyGroupDebts } from '../calculator/calculator.service.js';
+
+export function escapeCsvCell(value: unknown): string {
+  const raw = value === null || value === undefined ? '' : String(value);
+  // Prevent spreadsheet formula injection (CSV Injection).
+  const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  if (/[",\r\n]/.test(safe)) {
+    return `"${safe.replace(/"/g, '""')}"`;
+  }
+  return safe;
+}
+
+export class SettleUpDto {
+  @ApiProperty({ description: 'Member ID who paid the debt' })
+  @IsString()
+  fromMemberId!: string;
+
+  @ApiProperty({ description: 'Member ID who received the payment' })
+  @IsString()
+  toMemberId!: string;
+}
 
 export class CreateGroupDto {
   @ApiProperty({ example: 'Makan Malam Tim' })
@@ -163,12 +193,22 @@ export class GroupsController {
   }
 
   @Get(':id')
-  async getGroup(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+  async getGroup(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Query('category') category?: string,
+  ) {
     await this.assertGroupMember(id, user.id);
     const [group] = await this.db.select().from(groups).where(eq(groups.id, id)).limit(1);
     if (!group) {
       throw new NotFoundException({ code: 'GROUP_NOT_FOUND', message: 'Grup tidak ditemukan.' });
     }
+    const categoryFilter = category?.trim() || undefined;
+    const billConditions = [eq(bills.groupId, id), isNull(bills.deletedAt)];
+    if (categoryFilter) {
+      billConditions.push(eq(bills.category, categoryFilter));
+    }
+
     const [members, groupBills] = await Promise.all([
       this.db
         .select()
@@ -179,6 +219,8 @@ export class GroupsController {
           id: bills.id,
           title: bills.title,
           billDate: bills.billDate,
+          category: bills.category,
+          note: bills.note,
           splitMode: bills.splitMode,
           status: bills.status,
           grandTotalMinor: bills.grandTotalMinor,
@@ -189,7 +231,7 @@ export class GroupsController {
           createdAt: bills.createdAt,
         })
         .from(bills)
-        .where(and(eq(bills.groupId, id), isNull(bills.deletedAt)))
+        .where(and(...billConditions))
         .orderBy(desc(bills.createdAt)),
     ]);
 
@@ -319,7 +361,7 @@ export class GroupsController {
 
   @Get(':id/balances')
   async getGroupBalances(@CurrentUser() user: AuthUser, @Param('id') id: string) {
-    await this.assertGroupMember(id, user.id);
+    const actor = await this.assertGroupMember(id, user.id);
 
     const members = await this.db
       .select({ id: groupMembers.id, displayName: groupMembers.displayName })
@@ -333,6 +375,7 @@ export class GroupsController {
       .where(and(eq(bills.groupId, id), eq(bills.status, 'published'), isNull(bills.deletedAt)));
 
     const netMap = new Map<string, bigint>();
+    const directPairMap = new Map<string, bigint>();
     for (const m of members) netMap.set(m.id, 0n);
 
     if (activeBills.length > 0) {
@@ -356,6 +399,8 @@ export class GroupsController {
         if (!payerId || payerId === share.groupMemberId) continue;
         netMap.set(share.groupMemberId, (netMap.get(share.groupMemberId) ?? 0n) - share.amountMinor);
         netMap.set(payerId, (netMap.get(payerId) ?? 0n) + share.amountMinor);
+        const pairKey = `${share.groupMemberId}:${payerId}`;
+        directPairMap.set(pairKey, (directPairMap.get(pairKey) ?? 0n) + share.amountMinor);
       }
     }
 
@@ -379,18 +424,263 @@ export class GroupsController {
     );
 
     return {
+      currentMemberId: actor.id,
+      isOwner: actor.role === 'owner',
       balances: balances.map((b) => ({
         memberId: b.memberId,
         displayName: b.displayName,
         netMinor: b.netMinor.toString(10),
       })),
-      simplifiedTransfers: transfers.map((t) => ({
-        fromMemberId: t.fromMemberId,
-        fromDisplayName: memberNameMap.get(t.fromMemberId) ?? 'Peserta',
-        toMemberId: t.toMemberId,
-        toDisplayName: memberNameMap.get(t.toMemberId) ?? 'Peserta',
-        amountMinor: t.amountMinor.toString(10),
-      })),
+      simplifiedTransfers: transfers.map((t) => {
+        const directMinor = directPairMap.get(`${t.fromMemberId}:${t.toMemberId}`) ?? 0n;
+        return {
+          fromMemberId: t.fromMemberId,
+          fromDisplayName: memberNameMap.get(t.fromMemberId) ?? 'Peserta',
+          toMemberId: t.toMemberId,
+          toDisplayName: memberNameMap.get(t.toMemberId) ?? 'Peserta',
+          amountMinor: t.amountMinor.toString(10),
+          directSettleableMinor: directMinor.toString(10),
+          canSettleDirect:
+            directMinor > 0n && (actor.role === 'owner' || actor.id === t.toMemberId),
+        };
+      }),
     };
+  }
+
+  @Post(':id/settle-up')
+  async settleDirectDebt(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() dto: SettleUpDto,
+  ) {
+    const actor = await this.assertGroupMember(id, user.id);
+    if (dto.fromMemberId === dto.toMemberId) {
+      throw new BadRequestException({
+        code: 'INVALID_SETTLE_PAIR',
+        message: 'Pembayar dan penerima harus berbeda.',
+      });
+    }
+    if (actor.role !== 'owner' && actor.id !== dto.toMemberId) {
+      throw new ForbiddenException({
+        code: 'SETTLE_FORBIDDEN',
+        message: 'Hanya pemilik grup atau penerima dana yang dapat menandai lunas.',
+      });
+    }
+
+    return this.db.transaction(async (tx) => {
+      const targetBills = await tx
+        .select({ id: bills.id })
+        .from(bills)
+        .where(
+          and(
+            eq(bills.groupId, id),
+            eq(bills.payerMemberId, dto.toMemberId),
+            eq(bills.status, 'published'),
+            isNull(bills.deletedAt),
+          ),
+        );
+
+      if (targetBills.length === 0) {
+        throw new BadRequestException({
+          code: 'NO_DIRECT_SHARES',
+          message: 'Tidak ada tagihan langsung antara kedua peserta ini.',
+        });
+      }
+
+      const billIds = targetBills.map((b) => b.id);
+      const matchingShares = await tx
+        .select()
+        .from(billShares)
+        .where(
+          and(
+            inArray(billShares.billId, billIds),
+            eq(billShares.groupMemberId, dto.fromMemberId),
+            eq(billShares.isSelfPaid, false),
+            inArray(billShares.settlementStatus, ['unpaid', 'pending_verification']),
+          ),
+        );
+
+      if (matchingShares.length === 0) {
+        throw new BadRequestException({
+          code: 'NO_DIRECT_SHARES',
+          message: 'Tidak ada bagian tagihan belum lunas langsung antara kedua peserta ini.',
+        });
+      }
+
+      const now = new Date();
+      let totalSettledMinor = 0n;
+      const touchedBillIds = new Set<string>();
+
+      for (const share of matchingShares) {
+        await tx
+          .update(billShares)
+          .set({
+            settlementStatus: 'paid',
+            verifiedAt: now,
+            verifiedBy: user.id,
+            rejectionReason: null,
+          })
+          .where(eq(billShares.id, share.id));
+        totalSettledMinor += share.amountMinor;
+        touchedBillIds.add(share.billId);
+      }
+
+      let settledBillsCount = 0;
+      for (const billId of touchedBillIds) {
+        const remaining = await tx
+          .select({ settlementStatus: billShares.settlementStatus })
+          .from(billShares)
+          .where(eq(billShares.billId, billId));
+        const allPaid = remaining.every((s) => s.settlementStatus === 'paid');
+        if (allPaid) {
+          await tx
+            .update(bills)
+            .set({ status: 'settled', settledAt: now, updatedAt: now })
+            .where(eq(bills.id, billId));
+          settledBillsCount += 1;
+        }
+        await tx.insert(billAuditLogs).values({
+          billId,
+          actorUserId: user.id,
+          actorLabel: actor.displayName,
+          action: 'share_settled_in_group',
+          payloadDiff: {
+            fromMemberId: dto.fromMemberId,
+            toMemberId: dto.toMemberId,
+            allPaid,
+          },
+        });
+      }
+
+      return {
+        settledSharesCount: matchingShares.length,
+        settledBillsCount,
+        totalSettledMinor: totalSettledMinor.toString(10),
+      };
+    });
+  }
+
+  @Get(':id/export.csv')
+  async exportGroupCsv(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Res() res: Response,
+  ) {
+    await this.assertGroupMember(id, user.id);
+
+    const [group] = await this.db
+      .select({ id: groups.id, name: groups.name })
+      .from(groups)
+      .where(eq(groups.id, id))
+      .limit(1);
+    if (!group) {
+      throw new NotFoundException({ code: 'GROUP_NOT_FOUND', message: 'Grup tidak ditemukan.' });
+    }
+
+    const [members, groupBills] = await Promise.all([
+      this.db
+        .select({ id: groupMembers.id, displayName: groupMembers.displayName })
+        .from(groupMembers)
+        .where(eq(groupMembers.groupId, id)),
+      this.db
+        .select()
+        .from(bills)
+        .where(and(eq(bills.groupId, id), isNull(bills.deletedAt)))
+        .orderBy(desc(bills.billDate), desc(bills.createdAt)),
+    ]);
+
+    const memberName = new Map(members.map((m) => [m.id, m.displayName]));
+    const sharesByBill = new Map<
+      string,
+      Array<{ groupMemberId: string; settlementStatus: string; amountMinor: bigint }>
+    >();
+
+    if (groupBills.length > 0) {
+      const shareRows = await this.db
+        .select({
+          billId: billShares.billId,
+          groupMemberId: billShares.groupMemberId,
+          settlementStatus: billShares.settlementStatus,
+          amountMinor: billShares.amountMinor,
+        })
+        .from(billShares)
+        .where(
+          inArray(
+            billShares.billId,
+            groupBills.map((b) => b.id),
+          ),
+        );
+      for (const s of shareRows) {
+        const list = sharesByBill.get(s.billId) ?? [];
+        list.push(s);
+        sharesByBill.set(s.billId, list);
+      }
+    }
+
+    const header = [
+      'Tanggal',
+      'Judul',
+      'Kategori',
+      'Status',
+      'Pembayar',
+      'Total Tagihan (Rp)',
+      'Peserta',
+      'Status Bayar',
+      'Nominal Bagian (Rp)',
+      'Catatan',
+    ].join(',');
+
+    const lines = [header];
+    for (const bill of groupBills) {
+      const shares = sharesByBill.get(bill.id) ?? [];
+      if (shares.length === 0) {
+        lines.push(
+          [
+            bill.billDate,
+            bill.title,
+            bill.category ?? '',
+            bill.status,
+            memberName.get(bill.payerMemberId) ?? '',
+            bill.grandTotalMinor.toString(10),
+            '',
+            '',
+            '',
+            bill.note ?? '',
+          ]
+            .map(escapeCsvCell)
+            .join(','),
+        );
+      } else {
+        for (const share of shares) {
+          lines.push(
+            [
+              bill.billDate,
+              bill.title,
+              bill.category ?? '',
+              bill.status,
+              memberName.get(bill.payerMemberId) ?? '',
+              bill.grandTotalMinor.toString(10),
+              memberName.get(share.groupMemberId) ?? '',
+              share.settlementStatus,
+              share.amountMinor.toString(10),
+              bill.note ?? '',
+            ]
+              .map(escapeCsvCell)
+              .join(','),
+          );
+        }
+      }
+    }
+
+    const safeSlug = group.name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 40);
+    const filename = `bagiin-${safeSlug || 'grup'}.csv`;
+
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.send(`\uFEFF${lines.join('\r\n')}`);
   }
 }

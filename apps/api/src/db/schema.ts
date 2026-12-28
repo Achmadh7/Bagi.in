@@ -72,6 +72,8 @@ export const bills = pgTable('bills', {
     .references(() => groupMembers.id),
   title: text('title').notNull(),
   billDate: date('bill_date').notNull(),
+  category: text('category'),
+  note: text('note'),
   currency: text('currency').default('IDR').notNull(),
   splitMode: text('split_mode').notNull(),
   allowSelfClaim: boolean('allow_self_claim').default(false).notNull(),

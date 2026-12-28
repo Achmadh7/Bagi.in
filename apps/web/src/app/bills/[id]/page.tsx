@@ -4,9 +4,17 @@ import { FormEvent, Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { apiFetch, ApiError, createIdempotencyKey } from '@/lib/api';
-import { formatBillDate, formatRupiah, parseRupiahInput, STATUS_LABEL } from '@/lib/format';
+import {
+  BILL_CATEGORIES,
+  buildBillSummaryText,
+  CATEGORY_LABEL,
+  formatBillDate,
+  formatRupiah,
+  parseRupiahInput,
+  STATUS_LABEL,
+} from '@/lib/format';
 import { getAccessToken } from '@/lib/supabase';
-import type { BillItemView, MemberItem, ShareView } from '@/lib/types';
+import type { BillItemView, MemberItem, PayerPaymentMethod, ShareView } from '@/lib/types';
 import { ReceiptZoomViewer } from '@/components/ReceiptZoomViewer';
 
 interface BillDetailResponse {
@@ -15,6 +23,8 @@ interface BillDetailResponse {
     groupId: string;
     title: string;
     billDate: string;
+    category?: string | null;
+    note?: string | null;
     splitMode: string;
     status: string;
     version: number;
@@ -41,6 +51,7 @@ interface BillDetailResponse {
     unclaimedItems: { itemId: string; name: string; missingUnits: number; unclaimedMinor: string }[];
   } | null;
   auditLogs: { id: string; actorLabel: string; action: string; createdAt: string }[];
+  payerPaymentMethods?: PayerPaymentMethod[];
 }
 
 function BillDetailContent() {
@@ -60,6 +71,8 @@ function BillDetailContent() {
   const [editing, setEditing] = useState(false);
   const [editTitle, setEditTitle] = useState('');
   const [editDate, setEditDate] = useState('');
+  const [editCategory, setEditCategory] = useState('');
+  const [editNote, setEditNote] = useState('');
   const [editDiscount, setEditDiscount] = useState('0');
   const [editServicePct, setEditServicePct] = useState('0');
   const [editTaxPct, setEditTaxPct] = useState('0');
@@ -98,6 +111,8 @@ function BillDetailContent() {
     if (!data) return;
     setEditTitle(data.bill.title);
     setEditDate(data.bill.billDate);
+    setEditCategory(data.bill.category ?? '');
+    setEditNote(data.bill.note ?? '');
     setEditDiscount(data.bill.discountMinor);
     setEditServicePct(String((data.bill.serviceBps ?? 0) / 100));
     setEditTaxPct(String((data.bill.taxBps ?? 0) / 100));
@@ -119,6 +134,8 @@ function BillDetailContent() {
           expectedVersion: data.bill.version,
           title: editTitle.trim(),
           billDate: editDate,
+          category: editCategory || null,
+          note: editNote.trim() || null,
           discountMinor: parseRupiahInput(editDiscount),
           serviceBps: Math.round((Number(editServicePct) || 0) * 100),
           taxBps: Math.round((Number(editTaxPct) || 0) * 100),
@@ -338,6 +355,40 @@ function BillDetailContent() {
                       />
                     </div>
                   </div>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor="edit-category" className="block text-xs font-medium">
+                        Kategori
+                      </label>
+                      <select
+                        id="edit-category"
+                        value={editCategory}
+                        onChange={(e) => setEditCategory(e.target.value)}
+                        className="coui-input mt-1 min-h-11 w-full px-3 text-sm"
+                      >
+                        <option value="">Tanpa kategori</option>
+                        {BILL_CATEGORIES.map((cat) => (
+                          <option key={cat} value={cat}>
+                            {CATEGORY_LABEL[cat]}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="edit-note" className="block text-xs font-medium">
+                        Catatan
+                      </label>
+                      <input
+                        id="edit-note"
+                        type="text"
+                        maxLength={300}
+                        value={editNote}
+                        onChange={(e) => setEditNote(e.target.value)}
+                        placeholder="Catatan singkat"
+                        className="coui-input mt-1 min-h-11 w-full px-3 text-sm"
+                      />
+                    </div>
+                  </div>
                   <div className="grid grid-cols-3 gap-2">
                     <div>
                       <label htmlFor="edit-discount" className="block text-xs font-medium">
@@ -405,58 +456,131 @@ function BillDetailContent() {
 
             <ReceiptZoomViewer url={data.bill.receiptUrl} expired={data.bill.receiptExpired} />
 
-            {data.permissions.isOwnerOrCreator && data.bill.status !== 'cancelled' && (
-              <section className="coui-card space-y-3 p-4">
-                <h2 className="text-sm font-semibold">Tautan Bagikan (WhatsApp / iOS)</h2>
-                {shareUrl ? (
-                  <div className="coui-alert-info space-y-2 p-3">
-                    <p className="break-all text-xs font-medium">{shareUrl}</p>
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          navigator.clipboard.writeText(shareUrl);
-                          setFeedback('Tautan disalin ke clipboard.');
-                        }}
-                        className="coui-btn-primary min-h-11 px-3 text-xs font-semibold"
-                      >
-                        Salin Tautan
-                      </button>
-                      <a
-                        href={`https://wa.me/?text=${encodeURIComponent(`${data.bill.title}: ${shareUrl}`)}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="coui-btn-secondary inline-flex min-h-11 items-center px-3 text-xs font-semibold"
-                      >
-                        Kirim ke WhatsApp
-                      </a>
+            {data.permissions.isOwnerOrCreator && data.bill.status !== 'cancelled' && (() => {
+              const memberNameMap = new Map(data.members.map((m) => [m.id, m.displayName]));
+              const payerName = memberNameMap.get(data.bill.payerMemberId);
+              const summaryInput = {
+                title: data.bill.title,
+                billDate: data.bill.billDate,
+                category: data.bill.category,
+                grandTotalMinor: data.bill.grandTotalMinor,
+                status: data.bill.status,
+                payerName,
+                shareUrl,
+                shares: data.shares.map((s) => ({
+                  displayName: memberNameMap.get(s.groupMemberId) ?? 'Peserta',
+                  amountMinor: s.amountMinor,
+                  settlementStatus: s.settlementStatus,
+                  isSelfPaid: s.isSelfPaid,
+                })),
+                paymentMethods: data.payerPaymentMethods,
+              };
+              const fullSummaryText = buildBillSummaryText(summaryInput, 'summary');
+              const unpaidReminderText = buildBillSummaryText(summaryInput, 'unpaid');
+              const hasUnpaid = data.shares.some(
+                (s) => !s.isSelfPaid && s.settlementStatus === 'unpaid',
+              );
+
+              return (
+                <section className="coui-card space-y-3 p-4">
+                  <h2 className="text-sm font-semibold">Bagikan & Rekap WhatsApp</h2>
+                  {data.bill.category && (
+                    <p className="text-xs" style={{ color: 'var(--coui-label-secondary)' }}>
+                      Kategori: <strong>{CATEGORY_LABEL[data.bill.category] ?? data.bill.category}</strong>
+                      {data.bill.note ? ` · ${data.bill.note}` : ''}
+                    </p>
+                  )}
+                  {!data.bill.category && data.bill.note && (
+                    <p className="text-xs" style={{ color: 'var(--coui-label-secondary)' }}>
+                      Catatan: {data.bill.note}
+                    </p>
+                  )}
+                  {shareUrl ? (
+                    <div className="coui-alert-info space-y-2 p-3">
+                      <p className="break-all text-xs font-medium">{shareUrl}</p>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard.writeText(shareUrl);
+                            setFeedback('Tautan disalin ke clipboard.');
+                          }}
+                          className="coui-btn-primary min-h-11 px-3 text-xs font-semibold"
+                        >
+                          Salin Tautan
+                        </button>
+                      </div>
                     </div>
+                  ) : (
+                    <p className="text-xs" style={{ color: 'var(--coui-label-secondary)' }}>
+                      Token tautan publik hanya muncul saat dibuat/diperbarui. Kamu tetap bisa
+                      menyalin atau mengirim rekap nominal di bawah.
+                    </p>
+                  )}
+
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard.writeText(fullSummaryText);
+                        setFeedback('Rekap WhatsApp disalin.');
+                      }}
+                      className="coui-btn-secondary min-h-11 px-3 text-xs font-semibold"
+                    >
+                      Salin Rekap WA
+                    </button>
+                    <a
+                      href={`https://wa.me/?text=${encodeURIComponent(fullSummaryText)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="coui-btn-primary inline-flex min-h-11 items-center px-3 text-xs font-semibold"
+                    >
+                      Kirim Rekap WA
+                    </a>
+                    {hasUnpaid && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard.writeText(unpaidReminderText);
+                            setFeedback('Rekap belum bayar disalin.');
+                          }}
+                          className="coui-btn-secondary min-h-11 px-3 text-xs font-semibold"
+                        >
+                          Salin Daftar Belum Bayar
+                        </button>
+                        <a
+                          href={`https://wa.me/?text=${encodeURIComponent(unpaidReminderText)}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="coui-btn-secondary inline-flex min-h-11 items-center px-3 text-xs font-semibold"
+                        >
+                          Kirim Daftar Belum Bayar
+                        </a>
+                      </>
+                    )}
                   </div>
-                ) : (
-                  <p className="text-xs" style={{ color: 'var(--coui-label-secondary)' }}>
-                    Token plaintext hanya muncul saat dibuat/diperbarui. Klik tombol di bawah bila
-                    membutuhkan tautan baru.
-                  </p>
-                )}
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleShareAction('rotate')}
-                    className="coui-btn-secondary min-h-11 px-3 text-xs font-semibold"
-                  >
-                    Buat / Ganti Tautan
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleShareAction('revoke')}
-                    className="coui-btn-secondary min-h-11 px-3 text-xs font-semibold"
-                    style={{ color: 'var(--coui-error)' }}
-                  >
-                    Cabut Tautan
-                  </button>
-                </div>
-              </section>
-            )}
+
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => handleShareAction('rotate')}
+                      className="coui-btn-secondary min-h-11 px-3 text-xs font-semibold"
+                    >
+                      Buat / Ganti Tautan
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleShareAction('revoke')}
+                      className="coui-btn-secondary min-h-11 px-3 text-xs font-semibold"
+                      style={{ color: 'var(--coui-error)' }}
+                    >
+                      Cabut Tautan
+                    </button>
+                  </div>
+                </section>
+              );
+            })()}
 
             {data.bill.status === 'claiming' && data.permissions.isOwnerOrCreator && (
               <section className="coui-alert-warning space-y-3 p-4">

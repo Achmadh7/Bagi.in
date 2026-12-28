@@ -3,8 +3,14 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { apiFetch } from '@/lib/api';
-import { formatBillDate, formatRupiah, STATUS_LABEL } from '@/lib/format';
+import { apiFetch, getApiBaseUrl } from '@/lib/api';
+import {
+  BILL_CATEGORIES,
+  CATEGORY_LABEL,
+  formatBillDate,
+  formatRupiah,
+  STATUS_LABEL,
+} from '@/lib/format';
 import { getAccessToken } from '@/lib/supabase';
 import type { MemberItem } from '@/lib/types';
 
@@ -15,6 +21,8 @@ interface GroupDetail {
     id: string;
     title: string;
     billDate: string;
+    category?: string | null;
+    note?: string | null;
     splitMode: string;
     status: string;
     grandTotalMinor: string;
@@ -24,6 +32,8 @@ interface GroupDetail {
 }
 
 interface BalancesResponse {
+  currentMemberId?: string;
+  isOwner?: boolean;
   balances: { memberId: string; displayName: string; netMinor: string }[];
   simplifiedTransfers: {
     fromMemberId: string;
@@ -31,6 +41,8 @@ interface BalancesResponse {
     toMemberId: string;
     toDisplayName: string;
     amountMinor: string;
+    directSettleableMinor?: string;
+    canSettleDirect?: boolean;
   }[];
 }
 
@@ -44,8 +56,11 @@ export default function GroupDetailPage() {
   const [balances, setBalances] = useState<BalancesResponse | null>(null);
   const [tab, setTab] = useState<'bills' | 'balances' | 'members'>('bills');
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [newMemberName, setNewMemberName] = useState('');
   const [inviteToken, setInviteToken] = useState('');
+  const [exportingCsv, setExportingCsv] = useState(false);
+  const [settlingKey, setSettlingKey] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState('');
@@ -116,12 +131,85 @@ export default function GroupDetailPage() {
     }
   }
 
+  async function handleExportCsv() {
+    if (!token || !detail) return;
+    setExportingCsv(true);
+    setError('');
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/groups/${groupId}/export.csv`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) {
+        throw new Error('Gagal mengekspor CSV riwayat grup.');
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `bagiin-${detail.group.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'grup'}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      setFeedback('File CSV berhasil diunduh.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal mengekspor CSV.');
+    } finally {
+      setExportingCsv(false);
+    }
+  }
+
+  async function handleSettleDirect(
+    fromMemberId: string,
+    toMemberId: string,
+    fromName: string,
+    toName: string,
+    amountMinor: string,
+  ) {
+    if (!token) return;
+    if (
+      !window.confirm(
+        `Tandai seluruh tagihan langsung dari ${fromName} ke ${toName} (${formatRupiah(amountMinor)}) sebagai lunas?`,
+      )
+    ) {
+      return;
+    }
+    const key = `${fromMemberId}:${toMemberId}`;
+    setSettlingKey(key);
+    setError('');
+    setFeedback('');
+    try {
+      const res = await apiFetch<{
+        settledSharesCount: number;
+        settledBillsCount: number;
+        totalSettledMinor: string;
+      }>(`/groups/${groupId}/settle-up`, {
+        method: 'POST',
+        token,
+        body: { fromMemberId, toMemberId },
+      });
+      setFeedback(
+        `${res.settledSharesCount} bagian tagihan (${formatRupiah(res.totalSettledMinor)}) ditandai lunas.`,
+      );
+      await loadData(token);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menandai lunas.');
+    } finally {
+      setSettlingKey(null);
+    }
+  }
+
   const filteredBills =
-    detail?.bills.filter((b) => (statusFilter === 'all' ? true : b.status === statusFilter)) ?? [];
+    detail?.bills.filter((b) => {
+      const matchStatus = statusFilter === 'all' ? true : b.status === statusFilter;
+      const matchCategory =
+        categoryFilter === 'all' ? true : (b.category ?? '') === categoryFilter;
+      return matchStatus && matchCategory;
+    }) ?? [];
 
   return (
     <div className="mx-auto min-h-dvh max-w-2xl px-4 py-6">
-      <header className="mb-5 flex items-center justify-between gap-2">
+      <header className="mb-5 flex flex-wrap items-center justify-between gap-2">
         <Link
           href="/"
           className="inline-flex min-h-11 items-center text-sm font-semibold"
@@ -129,12 +217,24 @@ export default function GroupDetailPage() {
         >
           Kembali ke Grup
         </Link>
-        <Link
-          href={`/bills/new?groupId=${groupId}`}
-          className="coui-btn-primary flex min-h-11 items-center px-4 text-sm font-semibold"
-        >
-          + Buat Bill
-        </Link>
+        <div className="flex items-center gap-2">
+          {detail && (
+            <button
+              type="button"
+              onClick={() => void handleExportCsv()}
+              disabled={exportingCsv}
+              className="coui-btn-secondary min-h-11 px-3 text-xs font-semibold disabled:opacity-50"
+            >
+              {exportingCsv ? 'Mengekspor...' : 'Ekspor CSV'}
+            </button>
+          )}
+          <Link
+            href={`/bills/new?groupId=${groupId}`}
+            className="coui-btn-primary flex min-h-11 items-center px-4 text-sm font-semibold"
+          >
+            + Buat Bill
+          </Link>
+        </div>
       </header>
 
       <main className="space-y-4">
@@ -218,6 +318,25 @@ export default function GroupDetailPage() {
                   ))}
                 </div>
 
+                <div className="flex flex-wrap items-center gap-2">
+                  <label htmlFor="group-category-filter" className="text-xs font-medium" style={{ color: 'var(--coui-label-secondary)' }}>
+                    Kategori:
+                  </label>
+                  <select
+                    id="group-category-filter"
+                    value={categoryFilter}
+                    onChange={(e) => setCategoryFilter(e.target.value)}
+                    className="coui-input min-h-11 px-3 text-xs"
+                  >
+                    <option value="all">Semua kategori</option>
+                    {BILL_CATEGORIES.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {CATEGORY_LABEL[cat]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
                 {filteredBills.length === 0 ? (
                   <div
                     className="coui-card p-6 text-center text-sm"
@@ -233,13 +352,27 @@ export default function GroupDetailPage() {
                           href={`/bills/${bill.id}`}
                           className="coui-card coui-press flex min-h-16 items-center justify-between gap-3 p-4"
                         >
-                          <div>
+                          <div className="min-w-0">
                             <p className="font-semibold">{bill.title}</p>
                             <p className="text-xs" style={{ color: 'var(--coui-label-secondary)' }}>
-                              {formatBillDate(bill.billDate)} · {STATUS_LABEL[bill.status] ?? bill.status}
+                              {formatBillDate(bill.billDate)} ·{' '}
+                              {STATUS_LABEL[bill.status] ?? bill.status}
+                              {bill.category
+                                ? ` · ${CATEGORY_LABEL[bill.category] ?? bill.category}`
+                                : ''}
                             </p>
+                            {bill.note && (
+                              <p
+                                className="mt-0.5 truncate text-xs"
+                                style={{ color: 'var(--coui-label-tertiary)' }}
+                              >
+                                {bill.note}
+                              </p>
+                            )}
                           </div>
-                          <p className="text-sm font-bold">{formatRupiah(bill.grandTotalMinor)}</p>
+                          <p className="shrink-0 text-sm font-bold">
+                            {formatRupiah(bill.grandTotalMinor)}
+                          </p>
                         </Link>
                       </li>
                     ))}
@@ -262,23 +395,46 @@ export default function GroupDetailPage() {
                     </p>
                   ) : (
                     <ul className="mt-3 space-y-2">
-                      {balances.simplifiedTransfers.map((t, idx) => (
-                        <li
-                          key={`${t.fromMemberId}-${t.toMemberId}-${idx}`}
-                          className="coui-card-muted flex items-center justify-between p-3 text-sm"
-                        >
-                          <span>
-                            <strong>{t.fromDisplayName}</strong> bayar ke{' '}
-                            <strong>{t.toDisplayName}</strong>
-                          </span>
-                          <span
-                            className="font-bold"
-                            style={{ color: 'var(--coui-primary-text)' }}
+                      {balances.simplifiedTransfers.map((t, idx) => {
+                        const rowKey = `${t.fromMemberId}:${t.toMemberId}`;
+                        return (
+                          <li
+                            key={`${rowKey}-${idx}`}
+                            className="coui-card-muted flex flex-wrap items-center justify-between gap-2 p-3 text-sm"
                           >
-                            {formatRupiah(t.amountMinor)}
-                          </span>
-                        </li>
-                      ))}
+                            <span>
+                              <strong>{t.fromDisplayName}</strong> bayar ke{' '}
+                              <strong>{t.toDisplayName}</strong>
+                            </span>
+                            <div className="flex items-center gap-2">
+                              <span
+                                className="font-bold"
+                                style={{ color: 'var(--coui-primary-text)' }}
+                              >
+                                {formatRupiah(t.amountMinor)}
+                              </span>
+                              {t.canSettleDirect && (
+                                <button
+                                  type="button"
+                                  disabled={settlingKey === rowKey}
+                                  onClick={() =>
+                                    void handleSettleDirect(
+                                      t.fromMemberId,
+                                      t.toMemberId,
+                                      t.fromDisplayName,
+                                      t.toDisplayName,
+                                      t.directSettleableMinor ?? t.amountMinor,
+                                    )
+                                  }
+                                  className="coui-btn-primary min-h-11 px-3 text-xs font-semibold disabled:opacity-50"
+                                >
+                                  {settlingKey === rowKey ? 'Menyimpan...' : 'Tandai Lunas'}
+                                </button>
+                              )}
+                            </div>
+                          </li>
+                        );
+                      })}
                     </ul>
                   )}
                 </div>

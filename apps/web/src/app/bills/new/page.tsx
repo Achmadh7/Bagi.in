@@ -4,7 +4,7 @@ import { FormEvent, Suspense, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { apiFetch, createIdempotencyKey, uploadBlobToSignedUrl } from '@/lib/api';
-import { formatRupiah, parseRupiahInput } from '@/lib/format';
+import { BILL_CATEGORIES, CATEGORY_LABEL, formatRupiah, parseRupiahInput } from '@/lib/format';
 import { compressReceiptImage } from '@/lib/image-compress';
 import { getAccessToken } from '@/lib/supabase';
 import type { MemberItem } from '@/lib/types';
@@ -39,6 +39,8 @@ function NewBillContent() {
 
   const [title, setTitle] = useState('');
   const [billDate, setBillDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [category, setCategory] = useState('');
+  const [note, setNote] = useState('');
   const [splitMode, setSplitMode] = useState<SplitMode>('itemized');
   const [allowSelfClaim, setAllowSelfClaim] = useState(true);
   const [allowGuestJoin, setAllowGuestJoin] = useState(true);
@@ -246,6 +248,8 @@ function NewBillContent() {
           payerMemberId,
           title: title.trim(),
           billDate,
+          category: category || undefined,
+          note: note.trim() || undefined,
           splitMode,
           participantMemberIds: selectedParticipants,
           allowSelfClaim: splitMode === 'itemized' ? allowSelfClaim : false,
@@ -370,6 +374,41 @@ function NewBillContent() {
                 required
                 value={billDate}
                 onChange={(e) => setBillDate(e.target.value)}
+                className="coui-input mt-1 min-h-11 w-full px-3 text-base"
+              />
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="bill-category" className="block text-sm font-medium">
+                Kategori (opsional)
+              </label>
+              <select
+                id="bill-category"
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                className="coui-input mt-1 min-h-11 w-full px-3 text-sm"
+              >
+                <option value="">Tanpa kategori</option>
+                {BILL_CATEGORIES.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {CATEGORY_LABEL[cat]}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="bill-note" className="block text-sm font-medium">
+                Catatan (opsional)
+              </label>
+              <input
+                id="bill-note"
+                type="text"
+                maxLength={300}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder="Mis. patungan ultah Sari"
                 className="coui-input mt-1 min-h-11 w-full px-3 text-base"
               />
             </div>

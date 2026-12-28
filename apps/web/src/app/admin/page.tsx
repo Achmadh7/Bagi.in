@@ -1,0 +1,945 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { apiFetch, ApiError } from '@/lib/api';
+import { formatRupiah, STATUS_LABEL } from '@/lib/format';
+import { getAccessToken } from '@/lib/supabase';
+
+type AdminView = 'overview' | 'users' | 'statuses' | 'devices';
+type PlatformFilter = 'all' | 'android' | 'ios_web' | 'web' | 'none';
+type SortKey = 'total_desc' | 'bills_desc' | 'name_asc';
+
+interface StatusBucket {
+  status: string;
+  count: number;
+  totalMinor: string;
+}
+
+interface AdminUserRow {
+  id: string;
+  displayName: string;
+  email: string | null;
+  createdAt: string;
+  groupsCount: number;
+  billsCreatedCount: number;
+  totalBillMinor: string;
+  devicePlatforms: string[];
+}
+
+interface AdminOverview {
+  generatedAt: string;
+  totals: {
+    activeVolumeMinor: string;
+    settledVolumeMinor: string;
+    totalBillsCount: number;
+    billsByStatus: StatusBucket[];
+  };
+  usage: {
+    registeredUsers: number;
+    deletedUsers: number;
+    groupsCount: number;
+    guestMembersCount: number;
+    devicesByPlatform: Record<string, number>;
+  };
+  users: AdminUserRow[];
+  usersTruncated: boolean;
+}
+
+const PLATFORM_LABEL: Record<string, string> = {
+  android: 'Android',
+  web: 'Web',
+  ios_web: 'iOS Web',
+};
+
+const NAV_ITEMS: Array<{ id: AdminView; label: string }> = [
+  { id: 'overview', label: 'Ringkasan' },
+  { id: 'users', label: 'Pengguna' },
+  { id: 'statuses', label: 'Status tagihan' },
+  { id: 'devices', label: 'Perangkat' },
+];
+
+function NavIcon({ id }: { id: AdminView }) {
+  const common = {
+    width: 18,
+    height: 18,
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: 1.75,
+    strokeLinecap: 'round' as const,
+    strokeLinejoin: 'round' as const,
+    'aria-hidden': true,
+    className: 'shrink-0',
+  };
+  if (id === 'overview') {
+    return (
+      <svg {...common}>
+        <rect x="3" y="3" width="7" height="7" rx="1.5" />
+        <rect x="14" y="3" width="7" height="7" rx="1.5" />
+        <rect x="3" y="14" width="7" height="7" rx="1.5" />
+        <rect x="14" y="14" width="7" height="7" rx="1.5" />
+      </svg>
+    );
+  }
+  if (id === 'users') {
+    return (
+      <svg {...common}>
+        <circle cx="9" cy="8" r="3.5" />
+        <path d="M3 19a6 6 0 0 1 12 0" />
+        <path d="M16 11a3 3 0 1 0 0-6" />
+        <path d="M18 14a5 5 0 0 1 3 5" />
+      </svg>
+    );
+  }
+  if (id === 'statuses') {
+    return (
+      <svg {...common}>
+        <rect x="5" y="3" width="14" height="18" rx="2" />
+        <path d="M9 8h6M9 12h6M9 16h4" />
+      </svg>
+    );
+  }
+  return (
+    <svg {...common}>
+      <rect x="6" y="3" width="12" height="18" rx="2.5" />
+      <path d="M10.5 17.5h3" />
+    </svg>
+  );
+}
+
+function ActionIcon({ kind }: { kind: 'toggle' | 'refresh' | 'home' }) {
+  const common = {
+    width: 16,
+    height: 16,
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: 1.75,
+    strokeLinecap: 'round' as const,
+    strokeLinejoin: 'round' as const,
+    'aria-hidden': true,
+    className: 'shrink-0',
+  };
+  if (kind === 'refresh') {
+    return (
+      <svg {...common}>
+        <path d="M20 11a8 8 0 1 0 2 5.3" />
+        <path d="M20 4v7h-7" />
+      </svg>
+    );
+  }
+  if (kind === 'home') {
+    return (
+      <svg {...common}>
+        <path d="M4 11.5 12 4l8 7.5" />
+        <path d="M6.5 10.5V20h11v-9.5" />
+      </svg>
+    );
+  }
+  return (
+    <svg {...common}>
+      <path d="m14 6-6 6 6 6" />
+    </svg>
+  );
+}
+
+const PLATFORM_FILTERS: Array<{ id: PlatformFilter; label: string }> = [
+  { id: 'all', label: 'Semua' },
+  { id: 'android', label: 'Android' },
+  { id: 'ios_web', label: 'iOS Web' },
+  { id: 'web', label: 'Web' },
+  { id: 'none', label: 'Belum push' },
+];
+
+function statusColor(status: string): string {
+  switch (status) {
+    case 'settled':
+      return 'var(--web-ok)';
+    case 'published':
+      return 'var(--web-accent)';
+    case 'claiming':
+      return 'var(--web-warn)';
+    case 'cancelled':
+      return 'var(--web-bad)';
+    default:
+      return 'var(--web-draft)';
+  }
+}
+
+function shortStatusLabel(status: string): string {
+  if (status === 'claiming') return 'Klaim';
+  if (status === 'published') return 'Belum lunas';
+  return STATUS_LABEL[status] ?? status;
+}
+
+function formatRupiahCompact(minor: string | bigint): string {
+  const value = typeof minor === 'bigint' ? minor : BigInt(minor || '0');
+  if (value >= 1_000_000n) {
+    const tenths = Number((value * 10n) / 1_000_000n) / 10;
+    return `Rp${tenths.toFixed(1).replace('.', ',')}jt`;
+  }
+  if (value >= 1_000n) {
+    return `Rp${(value / 1_000n).toString(10)}rb`;
+  }
+  return formatRupiah(value);
+}
+
+function formatDate(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return new Intl.DateTimeFormat('id-ID', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }).format(date);
+}
+
+function calcPercent(part: bigint | number, whole: bigint | number): number {
+  const p = typeof part === 'bigint' ? part : BigInt(part);
+  const w = typeof whole === 'bigint' ? whole : BigInt(whole);
+  if (w <= 0n) return 0;
+  return Number((p * 100n) / w);
+}
+
+function StatusBarChart({ buckets }: { buckets: StatusBucket[] }) {
+  const values = buckets.map((b) => BigInt(b.totalMinor || '0'));
+  const maxVal = values.reduce((m, v) => (v > m ? v : m), 0n);
+  const barW = 68;
+  const gap = 28;
+  const padX = 16;
+  const chartW = padX * 2 + buckets.length * barW + Math.max(0, buckets.length - 1) * gap;
+  const chartH = 196;
+  const baseLineY = 160;
+  const maxBarH = 112;
+
+  return (
+    <div className="w-full overflow-x-auto">
+      <svg
+        viewBox={`0 0 ${chartW} ${chartH}`}
+        className="h-auto w-full min-w-[420px]"
+        role="img"
+        aria-label="Grafik kolom nominal per status tagihan"
+      >
+        <line x1={padX} y1={baseLineY} x2={chartW - padX} y2={baseLineY} stroke="var(--web-border)" strokeWidth="1" />
+        {buckets.map((bucket, idx) => {
+          const val = values[idx];
+          const height = maxVal > 0n ? Math.max(val > 0n ? 8 : 2, Number((val * BigInt(maxBarH)) / maxVal)) : 2;
+          const x = padX + idx * (barW + gap);
+          const y = baseLineY - height;
+          return (
+            <g key={bucket.status}>
+              <text
+                x={x + barW / 2}
+                y={y - 8}
+                textAnchor="middle"
+                fontSize="12"
+                fontWeight="600"
+                fill="var(--web-ink)"
+              >
+                {formatRupiahCompact(val)}
+              </text>
+              <rect
+                x={x}
+                y={y}
+                width={barW}
+                height={height}
+                rx="8"
+                fill={statusColor(bucket.status)}
+              />
+              <text
+                x={x + barW / 2}
+                y={baseLineY + 20}
+                textAnchor="middle"
+                fontSize="12"
+                fill="var(--web-muted)"
+              >
+                {shortStatusLabel(bucket.status)}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
+
+function PlatformDonut({ devices }: { devices: Record<string, number> }) {
+  const segments = [
+    { key: 'android', label: 'Android', count: devices.android ?? 0, color: 'var(--web-accent)' },
+    { key: 'ios_web', label: 'iOS Web', count: devices.ios_web ?? 0, color: 'var(--web-ok)' },
+    { key: 'web', label: 'Web', count: devices.web ?? 0, color: 'var(--web-warn)' },
+  ];
+  const total = segments.reduce((sum, s) => sum + s.count, 0);
+  const r = 52;
+  const circ = 2 * Math.PI * r;
+  let offset = 0;
+
+  return (
+    <div className="flex flex-wrap items-center gap-6">
+      <svg viewBox="0 0 140 140" className="h-36 w-36 shrink-0" role="img" aria-label="Sebaran token perangkat push">
+        <circle cx="70" cy="70" r={r} fill="none" stroke="var(--web-surface-alt)" strokeWidth="18" />
+        {total > 0 &&
+          segments.map((seg) => {
+            if (seg.count <= 0) return null;
+            const len = (seg.count / total) * circ;
+            const node = (
+              <circle
+                key={seg.key}
+                cx="70"
+                cy="70"
+                r={r}
+                fill="none"
+                stroke={seg.color}
+                strokeWidth="18"
+                strokeDasharray={`${len} ${circ - len}`}
+                strokeDashoffset={-offset}
+                transform="rotate(-90 70 70)"
+              />
+            );
+            offset += len;
+            return node;
+          })}
+        <text x="70" y="67" textAnchor="middle" fontSize="22" fontWeight="600" fill="var(--web-ink)">
+          {total}
+        </text>
+        <text x="70" y="85" textAnchor="middle" fontSize="12" fill="var(--web-muted)">
+          token
+        </text>
+      </svg>
+
+      <dl className="min-w-[160px] flex-1 space-y-2.5 text-sm tabular-nums">
+        {segments.map((seg) => (
+          <div key={seg.key} className="flex items-center justify-between gap-3">
+            <dt className="flex items-center gap-2">
+              <span
+                className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
+                style={{ backgroundColor: seg.color }}
+              />
+              <span>{seg.label}</span>
+            </dt>
+            <dd className="font-medium">
+              {seg.count}{' '}
+              <span className="text-xs font-normal" style={{ color: 'var(--web-muted)' }}>
+                ({calcPercent(seg.count, total)}%)
+              </span>
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+export default function AdminOverviewPage() {
+  const [data, setData] = useState<AdminOverview | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [authState, setAuthState] = useState<'ready' | 'unauthenticated' | 'forbidden' | 'error'>('ready');
+  const [message, setMessage] = useState('');
+
+  const [view, setView] = useState<AdminView>('overview');
+  const [navCollapsed, setNavCollapsed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [platformFilter, setPlatformFilter] = useState<PlatformFilter>('all');
+  const [sortKey, setSortKey] = useState<SortKey>('total_desc');
+
+  const loadOverview = useCallback(async () => {
+    setLoading(true);
+    setAuthState('ready');
+    setMessage('');
+    try {
+      const token = await getAccessToken();
+      if (!token) {
+        setAuthState('unauthenticated');
+        return;
+      }
+      const res = await apiFetch<AdminOverview>('/admin/overview', { token });
+      setData(res);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 403) {
+        setAuthState('forbidden');
+        setMessage(err.message);
+      } else if (err instanceof ApiError && err.status === 401) {
+        setAuthState('unauthenticated');
+      } else {
+        setAuthState('error');
+        setMessage(err instanceof Error ? err.message : 'Gagal memuat data monitoring.');
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadOverview();
+  }, [loadOverview]);
+
+  const filteredUsers = useMemo(() => {
+    if (!data) return [];
+    const needle = query.trim().toLowerCase();
+    const list = data.users.filter((u) => {
+      const matchPlatform =
+        platformFilter === 'all' ||
+        (platformFilter === 'none'
+          ? u.devicePlatforms.length === 0
+          : u.devicePlatforms.includes(platformFilter));
+      const matchQuery =
+        !needle ||
+        u.displayName.toLowerCase().includes(needle) ||
+        (u.email?.toLowerCase().includes(needle) ?? false);
+      return matchPlatform && matchQuery;
+    });
+
+    if (sortKey === 'bills_desc') {
+      return [...list].sort((a, b) => b.billsCreatedCount - a.billsCreatedCount);
+    }
+    if (sortKey === 'name_asc') {
+      return [...list].sort((a, b) => a.displayName.localeCompare(b.displayName, 'id'));
+    }
+    return [...list].sort((a, b) => {
+      const diff = BigInt(b.totalBillMinor || '0') - BigInt(a.totalBillMinor || '0');
+      if (diff > 0n) return 1;
+      if (diff < 0n) return -1;
+      return 0;
+    });
+  }, [data, query, platformFilter, sortKey]);
+
+  const reconciled = useMemo(() => {
+    let groups = 0;
+    let bills = 0;
+    let volume = 0n;
+    for (const u of filteredUsers) {
+      groups += u.groupsCount;
+      bills += u.billsCreatedCount;
+      volume += BigInt(u.totalBillMinor || '0');
+    }
+    return { count: filteredUsers.length, groups, bills, volume };
+  }, [filteredUsers]);
+
+  const totalUserVolume = useMemo(() => {
+    if (!data) return 0n;
+    return data.users.reduce((sum, u) => sum + BigInt(u.totalBillMinor || '0'), 0n);
+  }, [data]);
+
+  const totalDevices = useMemo(() => {
+    if (!data) return 0;
+    return Object.values(data.usage.devicesByPlatform).reduce((a, b) => a + b, 0);
+  }, [data]);
+
+  const cancelledBucket = useMemo(() => {
+    return data?.totals.billsByStatus.find((b) => b.status === 'cancelled');
+  }, [data]);
+
+  const usersWithoutPush = useMemo(() => {
+    if (!data) return 0;
+    return data.users.filter((u) => u.devicePlatforms.length === 0).length;
+  }, [data]);
+
+  function resetFilters() {
+    setQuery('');
+    setPlatformFilter('all');
+  }
+
+  function renderFilterBar() {
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        <label htmlFor="admin-user-search" className="sr-only">
+          Cari nama atau email pengguna
+        </label>
+        <input
+          id="admin-user-search"
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Cari nama atau email"
+          className="web-input min-h-11 min-w-[180px] flex-1 px-3 text-sm"
+        />
+        <label htmlFor="admin-user-sort" className="sr-only">
+          Urutkan pengguna
+        </label>
+        <select
+          id="admin-user-sort"
+          value={sortKey}
+          onChange={(e) => setSortKey(e.target.value as SortKey)}
+          className="web-input min-h-11 px-3 text-sm"
+        >
+          <option value="total_desc">Nominal tertinggi</option>
+          <option value="bills_desc">Tagihan terbanyak</option>
+          <option value="name_asc">Nama A sampai Z</option>
+        </select>
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter platform perangkat">
+          {PLATFORM_FILTERS.map((opt) => {
+            const active = platformFilter === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setPlatformFilter(opt.id)}
+                className={`${active ? 'web-btn-primary' : 'web-btn'} min-h-11 px-3 text-xs font-medium`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
+  function renderUsersTable() {
+    if (!data) return null;
+    if (data.users.length === 0) {
+      return (
+        <p className="p-6 text-sm" style={{ color: 'var(--web-muted)' }}>
+          Belum ada pengguna terdaftar.
+        </p>
+      );
+    }
+    if (filteredUsers.length === 0) {
+      return (
+        <div className="space-y-3 p-6 text-sm" style={{ color: 'var(--web-muted)' }}>
+          <p>Tidak ada pengguna yang cocok dengan pencarian atau filter platform ini.</p>
+          <button type="button" onClick={resetFilters} className="web-btn min-h-11 px-4 text-xs font-medium">
+            Reset filter
+          </button>
+        </div>
+      );
+    }
+
+    return (
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[700px] border-collapse text-left text-sm">
+          <caption className="sr-only">Daftar pengguna terdaftar dan kontribusi nominal aktif</caption>
+          <thead style={{ backgroundColor: 'var(--web-surface-alt)' }}>
+            <tr style={{ borderBottom: '1px solid var(--web-border)' }}>
+              <th scope="col" className="web-sticky-col px-5 py-3 text-xs font-medium" style={{ color: 'var(--web-muted)' }}>
+                Pengguna
+              </th>
+              <th scope="col" className="px-5 py-3 text-xs font-medium" style={{ color: 'var(--web-muted)' }}>
+                Email
+              </th>
+              <th scope="col" className="px-5 py-3 text-xs font-medium" style={{ color: 'var(--web-muted)' }}>
+                Platform
+              </th>
+              <th scope="col" className="px-5 py-3 text-right text-xs font-medium" style={{ color: 'var(--web-muted)' }}>
+                Grup
+              </th>
+              <th scope="col" className="px-5 py-3 text-right text-xs font-medium" style={{ color: 'var(--web-muted)' }}>
+                Tagihan
+              </th>
+              <th scope="col" className="px-5 py-3 text-right text-xs font-medium" style={{ color: 'var(--web-muted)' }}>
+                Nominal aktif
+              </th>
+              <th scope="col" className="px-5 py-3 text-right text-xs font-medium" style={{ color: 'var(--web-muted)' }}>
+                Bergabung
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {filteredUsers.map((u) => (
+              <tr key={u.id} style={{ borderBottom: '1px solid var(--web-border)' }}>
+                <th scope="row" className="web-sticky-col max-w-[220px] px-5 py-3 font-medium">
+                  {u.displayName}
+                </th>
+                <td className="px-5 py-3" style={{ color: 'var(--web-muted)' }}>
+                  {u.email ?? 'Tidak tersedia'}
+                </td>
+                <td className="px-5 py-3 text-xs">
+                  {u.devicePlatforms.length > 0 ? (
+                    <div className="flex flex-wrap gap-1">
+                      {u.devicePlatforms.map((p) => (
+                        <span
+                          key={p}
+                          className="rounded-md px-2 py-0.5 font-medium"
+                          style={{
+                            backgroundColor: 'var(--web-surface-alt)',
+                            color: 'var(--web-ink)',
+                          }}
+                        >
+                          {PLATFORM_LABEL[p] ?? p}
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <span style={{ color: 'var(--web-muted)' }}>Belum daftar push</span>
+                  )}
+                </td>
+                <td className="px-5 py-3 text-right tabular-nums">{u.groupsCount}</td>
+                <td className="px-5 py-3 text-right tabular-nums">{u.billsCreatedCount}</td>
+                <td className="px-5 py-3 text-right font-semibold tabular-nums">
+                  {formatRupiah(u.totalBillMinor)}
+                </td>
+                <td className="px-5 py-3 text-right text-xs tabular-nums" style={{ color: 'var(--web-muted)' }}>
+                  {formatDate(u.createdAt)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot style={{ backgroundColor: 'var(--web-surface-alt)', borderTop: '1px solid var(--web-border)' }}>
+            <tr>
+              <th scope="row" className="web-sticky-col px-5 py-3 text-xs font-semibold">
+                Subtotal ({reconciled.count}/{data.users.length} akun)
+              </th>
+              <td className="px-5 py-3 text-xs tabular-nums" colSpan={2} style={{ color: 'var(--web-muted)' }}>
+                {calcPercent(reconciled.volume, totalUserVolume)}% dari nominal daftar ini
+              </td>
+              <td className="px-5 py-3 text-right text-xs font-semibold tabular-nums">
+                {reconciled.groups}
+              </td>
+              <td className="px-5 py-3 text-right text-xs font-semibold tabular-nums">
+                {reconciled.bills}
+              </td>
+              <td className="px-5 py-3 text-right text-xs font-semibold tabular-nums">
+                {formatRupiah(reconciled.volume)}
+              </td>
+              <td className="px-5 py-3" />
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    );
+  }
+
+  return (
+    <div className="web-shell">
+      <div className="mx-auto flex max-w-7xl flex-col gap-5 px-4 py-4 sm:px-6 lg:flex-row lg:items-start lg:gap-6">
+        {/* Compact floating left rail sized to its tabs, collapsible on desktop and mobile */}
+        <aside
+          className={`web-float-nav sticky top-4 z-30 max-h-[calc(100dvh-2rem)] shrink-0 overflow-y-auto px-2.5 py-2.5 transition-[width] duration-200 ease-out ${
+            navCollapsed ? 'lg:w-[68px]' : 'lg:w-[208px]'
+          }`}
+        >
+          {/* Desktop header row inside rail */}
+          <div className={`flex items-center justify-between gap-2 ${navCollapsed ? 'lg:flex-col lg:gap-2' : ''}`}>
+            <button
+              type="button"
+              onClick={() => setView('overview')}
+              title="Bagi.in Admin"
+              aria-label="Bagi.in Admin"
+              className={`flex min-h-11 items-center gap-2 px-1 text-left ${navCollapsed ? 'lg:justify-center lg:px-0' : ''}`}
+            >
+              <span
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-semibold"
+                style={{ backgroundColor: 'var(--web-accent)', color: 'var(--web-on-accent)' }}
+              >
+                B
+              </span>
+              <span className={`text-sm font-semibold tracking-tight ${navCollapsed ? 'lg:hidden' : ''}`}>
+                Bagi.in
+              </span>
+            </button>
+
+            {/* Desktop collapse/expand toggle */}
+            <button
+              type="button"
+              onClick={() => setNavCollapsed((prev) => !prev)}
+              aria-expanded={!navCollapsed}
+              aria-controls="admin-nav-list"
+              aria-label={navCollapsed ? 'Buka sidebar menu' : 'Ciutkan sidebar menu'}
+              title={navCollapsed ? 'Buka menu' : 'Ciutkan menu'}
+              className="web-btn hidden min-h-9 min-w-9 items-center justify-center lg:inline-flex"
+            >
+              <span className={`inline-flex transition-transform duration-200 ${navCollapsed ? 'rotate-180' : ''}`}>
+                <ActionIcon kind="toggle" />
+              </span>
+            </button>
+
+            {/* Mobile compact actions + menu toggle */}
+            <div className="flex items-center gap-1.5 lg:hidden">
+              <button
+                type="button"
+                onClick={() => void loadOverview()}
+                disabled={loading}
+                aria-label="Muat ulang data"
+                title="Muat ulang"
+                className="web-btn inline-flex min-h-11 min-w-11 items-center justify-center disabled:opacity-50"
+              >
+                <ActionIcon kind="refresh" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen((prev) => !prev)}
+                aria-expanded={mobileMenuOpen}
+                aria-controls="admin-nav-list"
+                className="web-btn min-h-11 px-3 text-xs font-medium"
+              >
+                {mobileMenuOpen ? 'Tutup' : 'Menu'}
+              </button>
+            </div>
+          </div>
+
+          <nav
+            id="admin-nav-list"
+            aria-label="Navigasi monitoring"
+            className={`mt-2.5 flex-col gap-1 ${mobileMenuOpen ? 'flex' : 'hidden'} lg:flex`}
+          >
+            {NAV_ITEMS.map((item) => {
+              const active = view === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  data-active={active}
+                  onClick={() => {
+                    setView(item.id);
+                    setMobileMenuOpen(false);
+                  }}
+                  aria-current={active ? 'page' : undefined}
+                  aria-label={item.label}
+                  title={navCollapsed ? item.label : undefined}
+                  className={`web-nav-pill flex min-h-11 items-center gap-2.5 px-3 text-left text-sm font-medium ${
+                    navCollapsed ? 'lg:justify-center lg:px-0' : ''
+                  }`}
+                >
+                  <NavIcon id={item.id} />
+                  <span className={`truncate whitespace-nowrap ${navCollapsed ? 'lg:hidden' : ''}`}>
+                    {item.label}
+                  </span>
+                </button>
+              );
+            })}
+
+            <div
+              className="mt-1.5 flex flex-col gap-1 pt-2"
+              style={{ borderTop: '1px solid var(--web-border)' }}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  void loadOverview();
+                  setMobileMenuOpen(false);
+                }}
+                disabled={loading}
+                aria-label="Muat ulang data"
+                title={navCollapsed ? 'Muat ulang' : undefined}
+                className={`web-nav-pill flex min-h-11 items-center gap-2.5 px-3 text-left text-sm font-medium disabled:opacity-50 ${
+                  navCollapsed ? 'lg:justify-center lg:px-0' : ''
+                }`}
+              >
+                <ActionIcon kind="refresh" />
+                <span className={`truncate whitespace-nowrap ${navCollapsed ? 'lg:hidden' : ''}`}>
+                  {loading ? 'Memuat...' : 'Muat ulang'}
+                </span>
+              </button>
+              <Link
+                href="/"
+                aria-label="Kembali ke beranda"
+                title={navCollapsed ? 'Beranda' : undefined}
+                className={`web-nav-pill flex min-h-11 items-center gap-2.5 px-3 text-sm font-medium ${
+                  navCollapsed ? 'lg:justify-center lg:px-0' : ''
+                }`}
+              >
+                <ActionIcon kind="home" />
+                <span className={`truncate whitespace-nowrap ${navCollapsed ? 'lg:hidden' : ''}`}>
+                  Beranda
+                </span>
+              </Link>
+            </div>
+          </nav>
+        </aside>
+
+        <main className="min-w-0 flex-1 space-y-6 pb-8 lg:pt-2">
+          {loading ? (
+            <div className="web-panel p-6 text-sm" style={{ color: 'var(--web-muted)' }}>
+              Memuat ringkasan data dari API...
+            </div>
+          ) : authState === 'unauthenticated' ? (
+            <div className="web-panel max-w-lg space-y-4 p-6">
+              <h1 className="text-lg font-semibold">Masuk diperlukan</h1>
+              <p className="text-sm" style={{ color: 'var(--web-muted)' }}>
+                Masuk dengan akun admin yang terdaftar di <code>ADMIN_USER_IDS</code> untuk membuka
+                halaman ini.
+              </p>
+              <Link
+                href="/login"
+                className="web-btn-primary inline-flex min-h-11 items-center px-5 text-sm font-semibold"
+              >
+                Masuk sekarang
+              </Link>
+            </div>
+          ) : authState === 'forbidden' ? (
+            <div className="web-panel max-w-lg space-y-3 p-6">
+              <h1 className="text-lg font-semibold">Akses ditolak</h1>
+              <p className="text-sm" style={{ color: 'var(--web-muted)' }}>
+                {message || 'Akun ini tidak terdaftar sebagai admin.'} Tambahkan UUID akun Supabase
+                kamu ke env <code>ADMIN_USER_IDS</code> di <code>apps/api</code> lalu deploy ulang.
+              </p>
+            </div>
+          ) : authState === 'error' || !data ? (
+            <div className="web-panel max-w-lg space-y-4 p-6">
+              <h1 className="text-lg font-semibold">Gagal memuat data</h1>
+              <p className="text-sm" style={{ color: 'var(--web-muted)' }}>
+                {message || 'Terjadi kesalahan saat menghubungi server.'}
+              </p>
+              <button
+                type="button"
+                onClick={() => void loadOverview()}
+                className="web-btn-primary min-h-11 px-4 text-sm font-semibold"
+              >
+                Coba lagi
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <h1 className="text-2xl font-semibold tracking-tight">
+                    {view === 'overview'
+                      ? 'Ringkasan keuangan'
+                      : view === 'users'
+                        ? 'Pengguna terdaftar'
+                        : view === 'statuses'
+                          ? 'Status tagihan'
+                          : 'Perangkat push aktif'}
+                  </h1>
+                  <p className="mt-0.5 text-sm tabular-nums" style={{ color: 'var(--web-muted)' }}>
+                    {formatRupiah(data.totals.activeVolumeMinor)} nominal aktif,{' '}
+                    {calcPercent(BigInt(data.totals.settledVolumeMinor), BigInt(data.totals.activeVolumeMinor))}%
+                    sudah lunas. Diperbarui {formatDate(data.generatedAt)}.
+                  </p>
+                </div>
+                <p className="text-xs tabular-nums" style={{ color: 'var(--web-muted)' }}>
+                  {data.usage.registeredUsers} akun, {data.usage.guestMembersCount} tamu tanpa akun,{' '}
+                  {data.usage.groupsCount} grup
+                </p>
+              </div>
+
+              {(view === 'overview' || view === 'statuses') && (
+                <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+                  <div className={`web-panel p-5 ${view === 'overview' ? 'lg:col-span-7' : 'lg:col-span-12'}`}>
+                    <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+                      <div>
+                        <h2 className="text-base font-semibold">Volume per status</h2>
+                        <p className="text-xs" style={{ color: 'var(--web-muted)' }}>
+                          {data.totals.totalBillsCount} total tagihan. Dibatalkan (
+                          {formatRupiah(cancelledBucket?.totalMinor ?? '0')}) dipisah dari nominal
+                          aktif.
+                        </p>
+                      </div>
+                      <span className="text-sm font-semibold tabular-nums" style={{ color: 'var(--web-ok)' }}>
+                        Lunas {formatRupiah(data.totals.settledVolumeMinor)}
+                      </span>
+                    </div>
+                    <StatusBarChart buckets={data.totals.billsByStatus} />
+                  </div>
+
+                  {view === 'overview' && (
+                    <div className="web-panel p-5 lg:col-span-5">
+                      <div className="mb-4">
+                        <h2 className="text-base font-semibold">Perangkat push</h2>
+                        <p className="text-xs" style={{ color: 'var(--web-muted)' }}>
+                          {totalDevices} token aktif terdaftar
+                        </p>
+                      </div>
+                      <PlatformDonut devices={data.usage.devicesByPlatform} />
+                    </div>
+                  )}
+                </section>
+              )}
+
+              {view === 'statuses' && (
+                <section className="web-panel overflow-hidden" aria-label="Tabel rincian status tagihan">
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[440px] border-collapse text-left text-sm">
+                      <thead style={{ backgroundColor: 'var(--web-surface-alt)' }}>
+                        <tr style={{ borderBottom: '1px solid var(--web-border)' }}>
+                          <th scope="col" className="px-5 py-3 text-xs font-medium" style={{ color: 'var(--web-muted)' }}>
+                            Status
+                          </th>
+                          <th scope="col" className="px-5 py-3 text-right text-xs font-medium" style={{ color: 'var(--web-muted)' }}>
+                            Jumlah tagihan
+                          </th>
+                          <th scope="col" className="px-5 py-3 text-right text-xs font-medium" style={{ color: 'var(--web-muted)' }}>
+                            Total nominal
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {data.totals.billsByStatus.map((row) => (
+                          <tr key={row.status} style={{ borderBottom: '1px solid var(--web-border)' }}>
+                            <th scope="row" className="px-5 py-3 font-medium">
+                              <span className="inline-flex items-center gap-2">
+                                <span
+                                  className="inline-block h-2.5 w-2.5 rounded-full"
+                                  style={{ backgroundColor: statusColor(row.status) }}
+                                />
+                                {STATUS_LABEL[row.status] ?? row.status}
+                              </span>
+                            </th>
+                            <td className="px-5 py-3 text-right tabular-nums">{row.count}</td>
+                            <td className="px-5 py-3 text-right font-semibold tabular-nums">
+                              {formatRupiah(row.totalMinor)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              )}
+
+              {view === 'devices' && (
+                <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+                  <div className="web-panel p-6 lg:col-span-7">
+                    <h2 className="mb-4 text-base font-semibold">Sebaran token perangkat</h2>
+                    <PlatformDonut devices={data.usage.devicesByPlatform} />
+                  </div>
+                  <div className="web-panel flex flex-col justify-between gap-4 p-6 lg:col-span-5">
+                    <div className="space-y-3 text-sm tabular-nums">
+                      <h2 className="text-base font-semibold">Ringkasan jangkauan push</h2>
+                      <div className="flex justify-between py-2" style={{ borderBottom: '1px solid var(--web-border)' }}>
+                        <span style={{ color: 'var(--web-muted)' }}>Akun terdaftar</span>
+                        <span className="font-semibold">{data.usage.registeredUsers}</span>
+                      </div>
+                      <div className="flex justify-between py-2" style={{ borderBottom: '1px solid var(--web-border)' }}>
+                        <span style={{ color: 'var(--web-muted)' }}>Akun belum daftar push</span>
+                        <span className="font-semibold">{usersWithoutPush}</span>
+                      </div>
+                      <div className="flex justify-between py-2">
+                        <span style={{ color: 'var(--web-muted)' }}>Akun dihapus</span>
+                        <span className="font-semibold">{data.usage.deletedUsers}</span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPlatformFilter('none');
+                        setView('users');
+                      }}
+                      className="web-btn min-h-11 px-4 text-xs font-medium"
+                    >
+                      Lihat akun tanpa push
+                    </button>
+                  </div>
+                </section>
+              )}
+
+              {(view === 'overview' || view === 'users') && (
+                <section className="web-panel overflow-hidden" aria-labelledby="users-heading">
+                  <div
+                    className="space-y-3 px-5 py-4"
+                    style={{ borderBottom: '1px solid var(--web-border)' }}
+                  >
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <h2 id="users-heading" className="text-base font-semibold">
+                        Pengguna terdaftar
+                      </h2>
+                      <span className="text-xs tabular-nums" style={{ color: 'var(--web-muted)' }}>
+                        {data.usersTruncated
+                          ? `Menampilkan ${reconciled.count} dari ${data.users.length} termuat (${data.usage.registeredUsers} total)`
+                          : `${reconciled.count} dari ${data.users.length} akun`}
+                      </span>
+                    </div>
+                    {renderFilterBar()}
+                  </div>
+                  {renderUsersTable()}
+                </section>
+              )}
+            </>
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}

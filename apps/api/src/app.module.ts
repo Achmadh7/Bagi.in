@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { IdempotencyService } from './common/idempotency.service.js';
 import { DatabaseModule } from './db/database.module.js';
+import { AdminController } from './modules/admin/admin.controller.js';
 import { ProfileController } from './modules/auth-profile/profile.controller.js';
 import { BillsController } from './modules/bills/bills.controller.js';
 import { GroupsController } from './modules/groups/groups.controller.js';
@@ -13,6 +14,7 @@ import { StorageModule } from './modules/storage/storage.module.js';
   imports: [DatabaseModule, StorageModule, NotificationsModule],
   controllers: [
     HealthController,
+    AdminController,
     ProfileController,
     GroupsController,
     BillsController,

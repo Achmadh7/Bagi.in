@@ -15,6 +15,25 @@
         ]
       }
     },
+    "/admin/overview": {
+      "get": {
+        "operationId": "AdminController_getOverview",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/me": {
       "get": {
         "operationId": "ProfileController_getMe",
@@ -250,6 +269,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "category",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -401,6 +428,72 @@
     "/groups/{id}/balances": {
       "get": {
         "operationId": "GroupsController_getGroupBalances",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "groups"
+        ]
+      }
+    },
+    "/groups/{id}/settle-up": {
+      "post": {
+        "operationId": "GroupsController_settleDirectDebt",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettleUpDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "groups"
+        ]
+      }
+    },
+    "/groups/{id}/export.csv": {
+      "get": {
+        "operationId": "GroupsController_exportGroupCsv",
         "parameters": [
           {
             "name": "id",
@@ -1202,6 +1295,23 @@
           "joinToken"
         ]
       },
+      "SettleUpDto": {
+        "type": "object",
+        "properties": {
+          "fromMemberId": {
+            "type": "string",
+            "description": "Member ID who paid the debt"
+          },
+          "toMemberId": {
+            "type": "string",
+            "description": "Member ID who received the payment"
+          }
+        },
+        "required": [
+          "fromMemberId",
+          "toMemberId"
+        ]
+      },
       "ItemAssignmentDto": {
         "type": "object",
         "properties": {
@@ -1314,6 +1424,20 @@
             "type": "string",
             "example": "2026-12-28"
           },
+          "category": {
+            "type": "string",
+            "enum": [
+              "makan",
+              "transport",
+              "akomodasi",
+              "belanja",
+              "lainnya"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 300
+          },
           "splitMode": {
             "type": "string",
             "enum": [
@@ -1413,6 +1537,22 @@
           "billDate": {
             "type": "string",
             "example": "2026-12-28"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "makan",
+              "transport",
+              "akomodasi",
+              "belanja",
+              "lainnya"
+            ],
+            "nullable": true
+          },
+          "note": {
+            "type": "object",
+            "maxLength": 300,
+            "nullable": true
           },
           "discountMinor": {
             "type": "string"

@@ -17,6 +17,8 @@ import {
 } from 'class-validator';
 
 const MINOR_STR_REGEX = /^\d+$/;
+export const BILL_CATEGORIES = ['makan', 'transport', 'akomodasi', 'belanja', 'lainnya'] as const;
+export type BillCategory = (typeof BILL_CATEGORIES)[number];
 
 export class BillItemDto {
   @ApiProperty({ required: false })
@@ -110,6 +112,17 @@ export class CreateBillDto {
   @IsString()
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
   billDate!: string;
+
+  @ApiProperty({ required: false, enum: BILL_CATEGORIES })
+  @IsOptional()
+  @IsIn(BILL_CATEGORIES)
+  category?: BillCategory;
+
+  @ApiProperty({ required: false, maxLength: 300 })
+  @IsOptional()
+  @IsString()
+  @Length(0, 300)
+  note?: string;
 
   @ApiProperty({ enum: ['equal', 'exact', 'percentage', 'itemized'] })
   @IsIn(['equal', 'exact', 'percentage', 'itemized'])
@@ -263,6 +276,17 @@ export class UpdateBillDto {
   @IsString()
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
   billDate?: string;
+
+  @ApiProperty({ required: false, enum: BILL_CATEGORIES, nullable: true })
+  @IsOptional()
+  @IsIn(BILL_CATEGORIES)
+  category?: BillCategory | null;
+
+  @ApiProperty({ required: false, maxLength: 300, nullable: true })
+  @IsOptional()
+  @IsString()
+  @Length(0, 300)
+  note?: string | null;
 
   @ApiProperty({ required: false })
   @IsOptional()

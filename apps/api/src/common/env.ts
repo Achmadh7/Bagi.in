@@ -10,6 +10,7 @@ const envSchema = z.object({
   FCM_PROJECT_ID: z.string().optional(),
   FCM_CLIENT_EMAIL: z.string().optional(),
   FCM_PRIVATE_KEY: z.string().optional(),
+  ADMIN_USER_IDS: z.string().optional(),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;
@@ -32,4 +33,12 @@ export function getAllowedOrigins(): string[] {
     .split(',')
     .map((origin) => origin.trim())
     .filter((origin) => origin.length > 0 && origin !== '*');
+}
+
+export function getAdminUserIds(env: NodeJS.ProcessEnv = process.env): string[] {
+  const raw = env.ADMIN_USER_IDS ?? '';
+  return raw
+    .split(',')
+    .map((id) => id.trim().toLowerCase())
+    .filter((id) => id.length > 0);
 }

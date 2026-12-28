@@ -41,6 +41,26 @@
   --coui-radius-btn: 20px;
   --coui-radius-input: 15px;
   --coui-radius-pill: 9999px;
+
+  /* Default web monitor tokens fall back to COUI on mobile and standalone PWA. */
+  --web-bg: var(--coui-bg);
+  --web-surface: var(--coui-surface);
+  --web-surface-alt: var(--coui-container-4);
+  --web-ink: var(--coui-label-primary);
+  --web-muted: var(--coui-label-secondary);
+  --web-border: var(--coui-divider);
+  --web-accent: var(--coui-primary-action);
+  --web-accent-hover: var(--coui-primary-action-hover);
+  --web-accent-soft: var(--coui-primary-soft);
+  --web-on-accent: var(--coui-on-primary);
+  --web-ok: var(--coui-success);
+  --web-warn: var(--coui-warning);
+  --web-bad: var(--coui-error);
+  --web-draft: #64748b;
+  --web-radius-panel: var(--coui-radius-card);
+  --web-radius-btn: var(--coui-radius-btn);
+  --web-shadow: none;
+  --web-float-bg: var(--coui-surface);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -189,6 +209,140 @@ input:disabled {
 :focus-visible {
   outline: 2px solid var(--coui-primary);
   outline-offset: 2px;
+}
+
+/* Desktop web monitor theme: Harbor Light (separate from mobile/PWA ColorOS 17). */
+@media (min-width: 768px) {
+  :root {
+    --web-bg: #f3f5f8;
+    --web-surface: #ffffff;
+    --web-surface-alt: #eaeff5;
+    --web-ink: #0e1726;
+    --web-muted: #4c5a70;
+    --web-border: #dce3ed;
+    --web-accent: #1456d9;
+    --web-accent-hover: #1046b3;
+    --web-accent-soft: #e8f0fe;
+    --web-on-accent: #ffffff;
+    --web-ok: #0b7a50;
+    --web-warn: #9e5b00;
+    --web-bad: #b42318;
+    --web-draft: #64748b;
+    --web-radius-panel: 16px;
+    --web-radius-btn: 10px;
+    --web-shadow: 0 1px 3px rgba(14, 23, 38, 0.04);
+    --web-float-bg: rgba(255, 255, 255, 0.92);
+  }
+}
+
+/* Installed PWA always matches the ColorOS 17 Android app tokens, even on tablets. */
+@media (display-mode: standalone) {
+  :root {
+    --web-bg: var(--coui-bg);
+    --web-surface: var(--coui-surface);
+    --web-surface-alt: var(--coui-container-4);
+    --web-ink: var(--coui-label-primary);
+    --web-muted: var(--coui-label-secondary);
+    --web-border: var(--coui-divider);
+    --web-accent: var(--coui-primary-action);
+    --web-accent-hover: var(--coui-primary-action-hover);
+    --web-accent-soft: var(--coui-primary-soft);
+    --web-on-accent: var(--coui-on-primary);
+    --web-ok: var(--coui-success);
+    --web-warn: var(--coui-warning);
+    --web-bad: var(--coui-error);
+    --web-draft: #64748b;
+    --web-radius-panel: var(--coui-radius-card);
+    --web-radius-btn: var(--coui-radius-btn);
+    --web-shadow: none;
+    --web-float-bg: var(--coui-surface);
+  }
+}
+
+.web-shell {
+  min-height: 100dvh;
+  background-color: var(--web-bg);
+  color: var(--web-ink);
+  font-family: var(--font-web-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+.web-float-nav {
+  background-color: var(--web-float-bg);
+  border: 1px solid var(--web-border);
+  border-radius: 16px;
+  box-shadow: 0 8px 24px rgba(14, 23, 38, 0.08);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.web-panel {
+  background-color: var(--web-surface);
+  border: 1px solid var(--web-border);
+  border-radius: var(--web-radius-panel);
+  box-shadow: var(--web-shadow);
+}
+
+.web-btn {
+  background-color: var(--web-surface);
+  color: var(--web-ink);
+  border: 1px solid var(--web-border);
+  border-radius: var(--web-radius-btn);
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.web-btn:hover:not(:disabled) {
+  background-color: var(--web-surface-alt);
+}
+
+.web-btn-primary {
+  background-color: var(--web-accent);
+  color: var(--web-on-accent);
+  border: 1px solid var(--web-accent);
+  border-radius: var(--web-radius-btn);
+  transition: background-color 140ms ease;
+}
+
+.web-btn-primary:hover:not(:disabled) {
+  background-color: var(--web-accent-hover);
+}
+
+.web-input {
+  background-color: var(--web-surface);
+  color: var(--web-ink);
+  border: 1px solid var(--web-border);
+  border-radius: var(--web-radius-btn);
+}
+
+.web-input::placeholder {
+  color: var(--web-muted);
+}
+
+.web-nav-pill {
+  color: var(--web-muted);
+  border-radius: 10px;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.web-nav-pill:hover {
+  background-color: var(--web-surface-alt);
+  color: var(--web-ink);
+}
+
+.web-nav-pill[data-active="true"] {
+  background-color: var(--web-accent-soft);
+  color: var(--web-accent);
+}
+
+.web-sticky-col {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background-color: var(--web-surface);
+}
+
+thead .web-sticky-col,
+tfoot .web-sticky-col {
+  background-color: var(--web-surface-alt);
 }
 
 @media (prefers-reduced-motion: reduce) {

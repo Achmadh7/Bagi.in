@@ -201,6 +201,8 @@ export class BillsController {
             payerMemberId: dto.payerMemberId,
             title: dto.title.trim(),
             billDate: dto.billDate,
+            category: dto.category ?? null,
+            note: dto.note?.trim() || null,
             splitMode: dto.splitMode,
             allowSelfClaim: openClaiming,
             allowGuestJoin: dto.allowGuestJoin ?? true,
@@ -657,6 +659,8 @@ export class BillsController {
         .set({
           ...(dto.title !== undefined ? { title: dto.title.trim() } : {}),
           ...(dto.billDate !== undefined ? { billDate: dto.billDate } : {}),
+          ...(dto.category !== undefined ? { category: dto.category ?? null } : {}),
+          ...(dto.note !== undefined ? { note: dto.note?.trim() || null } : {}),
           ...(dto.receiptStoragePath !== undefined ? { receiptStoragePath: dto.receiptStoragePath } : {}),
           discountMinor: nextDiscount,
           serviceBps: nextServiceBps,
