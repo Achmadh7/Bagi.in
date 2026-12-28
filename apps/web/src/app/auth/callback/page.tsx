@@ -5,6 +5,19 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { getSupabaseBrowser } from '@/lib/supabase';
 
+function consumePostAuthPath(): string {
+  try {
+    const next = window.sessionStorage.getItem('bagiin_auth_next');
+    window.sessionStorage.removeItem('bagiin_auth_next');
+    if (next && next.startsWith('/') && !next.startsWith('//')) {
+      return next;
+    }
+  } catch {
+    // Ignore storage access errors and fall back home.
+  }
+  return '/';
+}
+
 function AuthCallbackContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -32,12 +45,12 @@ function AuthCallbackContent() {
         } else {
           await supabase.auth.getSession();
         }
-        if (active) router.replace('/');
+        if (active) router.replace(consumePostAuthPath());
       } catch (err) {
         // If another tab or prior attempt already hydrated a valid session, continue home.
         const { data } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
         if (data.session) {
-          if (active) router.replace('/');
+          if (active) router.replace(consumePostAuthPath());
           return;
         }
         if (active) {

@@ -1,13 +1,13 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
+import { GoogleMark } from '@/components/GoogleMark';
 import { apiFetch, ApiError } from '@/lib/api';
 import { formatRupiah, STATUS_LABEL } from '@/lib/format';
-import { getAccessToken } from '@/lib/supabase';
+import { getSupabaseBrowser } from '@/lib/supabase';
 
 type AdminView = 'overview' | 'users' | 'statuses' | 'devices';
-type PlatformFilter = 'all' | 'android' | 'ios_web' | 'web' | 'none';
+type PlatformFilter = 'all' | 'android' | 'ios_web' | 'none';
 type SortKey = 'total_desc' | 'bills_desc' | 'name_asc';
 
 interface StatusBucket {
@@ -53,7 +53,7 @@ const PLATFORM_LABEL: Record<string, string> = {
 };
 
 const NAV_ITEMS: Array<{ id: AdminView; label: string }> = [
-  { id: 'overview', label: 'Ringkasan' },
+  { id: 'overview', label: 'Dashboard' },
   { id: 'users', label: 'Pengguna' },
   { id: 'statuses', label: 'Status tagihan' },
   { id: 'devices', label: 'Perangkat' },
@@ -108,37 +108,20 @@ function NavIcon({ id }: { id: AdminView }) {
   );
 }
 
-function ActionIcon({ kind }: { kind: 'toggle' | 'refresh' | 'home' }) {
-  const common = {
-    width: 16,
-    height: 16,
-    viewBox: '0 0 24 24',
-    fill: 'none',
-    stroke: 'currentColor',
-    strokeWidth: 1.75,
-    strokeLinecap: 'round' as const,
-    strokeLinejoin: 'round' as const,
-    'aria-hidden': true,
-    className: 'shrink-0',
-  };
-  if (kind === 'refresh') {
-    return (
-      <svg {...common}>
-        <path d="M20 11a8 8 0 1 0 2 5.3" />
-        <path d="M20 4v7h-7" />
-      </svg>
-    );
-  }
-  if (kind === 'home') {
-    return (
-      <svg {...common}>
-        <path d="M4 11.5 12 4l8 7.5" />
-        <path d="M6.5 10.5V20h11v-9.5" />
-      </svg>
-    );
-  }
+function ToggleIcon() {
   return (
-    <svg {...common}>
+    <svg
+      width={16}
+      height={16}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className="shrink-0"
+    >
       <path d="m14 6-6 6 6 6" />
     </svg>
   );
@@ -148,7 +131,6 @@ const PLATFORM_FILTERS: Array<{ id: PlatformFilter; label: string }> = [
   { id: 'all', label: 'Semua' },
   { id: 'android', label: 'Android' },
   { id: 'ios_web', label: 'iOS Web' },
-  { id: 'web', label: 'Web' },
   { id: 'none', label: 'Belum push' },
 ];
 
@@ -224,7 +206,7 @@ function StatusBarChart({ buckets }: { buckets: StatusBucket[] }) {
 
   return (
     <div
-      className="web-bar3d-scene w-full overflow-x-auto"
+      className="web-bar3d-scene w-full overflow-x-clip"
       role="img"
       aria-label="Grafik balok 3D nominal per status tagihan"
     >
@@ -239,11 +221,11 @@ function StatusBarChart({ buckets }: { buckets: StatusBucket[] }) {
           return (
             <div
               key={bucket.status}
-              className="web-bar3d-wrap"
+              className="web-bar3d-wrap min-w-0"
               tabIndex={0}
               title={`${STATUS_LABEL[bucket.status] ?? bucket.status}: ${formatRupiah(val)} (${bucket.count} tagihan)`}
             >
-              <span className="text-xs font-semibold tabular-nums">
+              <span className="truncate whitespace-nowrap text-[11px] font-semibold tabular-nums sm:text-xs">
                 {formatRupiahCompact(val)}
               </span>
               <div
@@ -261,7 +243,10 @@ function StatusBarChart({ buckets }: { buckets: StatusBucket[] }) {
                 <div className="web-bar3d-side" />
                 <div className="web-bar3d-top" />
               </div>
-              <span className="text-xs" style={{ color: 'var(--web-muted)' }}>
+              <span
+                className="max-w-full truncate text-center text-[11px] sm:text-xs"
+                style={{ color: 'var(--web-muted)' }}
+              >
                 {shortStatusLabel(bucket.status)}
               </span>
             </div>
@@ -273,7 +258,6 @@ function StatusBarChart({ buckets }: { buckets: StatusBucket[] }) {
 }
 
 function PlatformDonut({ devices }: { devices: Record<string, number> }) {
-  const [spinning, setSpinning] = useState(false);
   const segments = [
     { key: 'android', label: 'Android', count: devices.android ?? 0, color: '#1456d9' },
     { key: 'ios_web', label: 'iOS Web', count: devices.ios_web ?? 0, color: '#0b7a50' },
@@ -297,29 +281,27 @@ function PlatformDonut({ devices }: { devices: Record<string, number> }) {
   return (
     <div className="flex flex-wrap items-center gap-6">
       <div className="web-ring3d-scene shrink-0">
-        <button
-          type="button"
-          onClick={() => setSpinning((prev) => !prev)}
-          aria-pressed={spinning}
-          aria-label={spinning ? 'Hentikan putaran ring perangkat 3D' : 'Putar ring perangkat 3D'}
-          className={`web-ring3d-wrap ${spinning ? 'web-ring3d-spinning' : ''}`}
+        <div
+          role="img"
+          aria-label={`Diagram ring perangkat aktif: ${total} perangkat terdaftar`}
+          className="web-ring3d-wrap web-ring3d-spinning"
         >
           <span className="web-ring3d-slice web-ring3d-base" style={{ background: gradient }} />
           <span className="web-ring3d-slice web-ring3d-mid2" style={{ background: gradient }} />
           <span className="web-ring3d-slice web-ring3d-mid1" style={{ background: gradient }} />
           <span className="web-ring3d-slice web-ring3d-cap" style={{ background: gradient }} />
-          <span className="web-ring3d-label">
-            <span className="text-xl font-semibold tabular-nums" style={{ color: 'var(--web-ink)' }}>
-              {total}
-            </span>
-            <span className="text-xs" style={{ color: 'var(--web-muted)' }}>
-              token
-            </span>
+        </div>
+        <span className="web-ring3d-label" aria-hidden="true">
+          <span className="text-xl font-semibold tabular-nums" style={{ color: 'var(--web-ink)' }}>
+            {total}
           </span>
-        </button>
+          <span className="text-xs" style={{ color: 'var(--web-muted)' }}>
+            aktif
+          </span>
+        </span>
       </div>
 
-      <div className="min-w-[160px] flex-1 space-y-3">
+      <div className="min-w-[160px] flex-1">
         <dl className="space-y-2.5 text-sm tabular-nums">
           {segments.map((seg) => (
             <div key={seg.key} className="flex items-center justify-between gap-3">
@@ -339,14 +321,84 @@ function PlatformDonut({ devices }: { devices: Record<string, number> }) {
             </div>
           ))}
         </dl>
-        <button
-          type="button"
-          onClick={() => setSpinning((prev) => !prev)}
-          className="web-btn min-h-9 px-3 text-xs font-medium"
-        >
-          {spinning ? 'Hentikan putaran' : 'Putar ring 3D'}
-        </button>
       </div>
+    </div>
+  );
+}
+
+function LiveClock() {
+  const [now, setNow] = useState<Date | null>(null);
+
+  useEffect(() => {
+    setNow(new Date());
+    const id = window.setInterval(() => setNow(new Date()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  if (!now) return null;
+
+  const dateText = new Intl.DateTimeFormat('id-ID', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }).format(now);
+  const timeText = new Intl.DateTimeFormat('id-ID', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  })
+    .format(now)
+    .replace(/\./g, ':');
+
+  return (
+    <div
+      className="flex flex-wrap items-center gap-3 rounded-xl px-3.5 py-2 text-xs tabular-nums"
+      style={{
+        backgroundColor: 'var(--web-surface)',
+        border: '1px solid var(--web-border)',
+        color: 'var(--web-ink)',
+      }}
+      aria-label="Waktu dan tanggal saat ini"
+    >
+      <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: 'var(--web-muted)' }}>
+        <svg
+          width={14}
+          height={14}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={1.75}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <rect x="3" y="4" width="18" height="18" rx="2" />
+          <path d="M16 2v4M8 2v4M3 10h18" />
+        </svg>
+        <time dateTime={now.toISOString().slice(0, 10)}>{dateText}</time>
+      </span>
+      <span aria-hidden="true" style={{ color: 'var(--web-border)' }}>
+        |
+      </span>
+      <span className="inline-flex items-center gap-1.5 font-semibold" style={{ color: 'var(--web-accent)' }}>
+        <svg
+          width={14}
+          height={14}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={1.75}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 7v5l3 2" />
+        </svg>
+        <time dateTime={now.toISOString()}>{timeText}</time>
+      </span>
     </div>
   );
 }
@@ -363,17 +415,62 @@ export default function AdminOverviewPage() {
   const [query, setQuery] = useState('');
   const [platformFilter, setPlatformFilter] = useState<PlatformFilter>('all');
   const [sortKey, setSortKey] = useState<SortKey>('total_desc');
+  const [loginBusy, setLoginBusy] = useState(false);
+  const [loginError, setLoginError] = useState('');
+  const [account, setAccount] = useState<{
+    name: string;
+    email: string | null;
+    avatarUrl: string | null;
+  } | null>(null);
+
+  async function handleGoogleLogin() {
+    setLoginBusy(true);
+    setLoginError('');
+    try {
+      const supabase = getSupabaseBrowser();
+      try {
+        window.sessionStorage.setItem('bagiin_auth_next', '/admin');
+      } catch {
+        // Ignore storage restriction; callback falls back to '/'.
+      }
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: `${window.location.origin}/auth/callback`,
+          queryParams: { prompt: 'select_account' },
+        },
+      });
+      if (error) throw error;
+    } catch (err) {
+      setLoginBusy(false);
+      setLoginError(err instanceof Error ? err.message : 'Gagal memulai login Google.');
+    }
+  }
 
   const loadOverview = useCallback(async () => {
     setLoading(true);
     setAuthState('ready');
     setMessage('');
     try {
-      const token = await getAccessToken();
-      if (!token) {
+      const { data: sessionData } = await getSupabaseBrowser().auth.getSession();
+      const session = sessionData.session;
+      const token = session?.access_token ?? null;
+      if (!token || !session) {
+        setAccount(null);
         setAuthState('unauthenticated');
         return;
       }
+      const meta = session.user.user_metadata as Record<string, unknown> | undefined;
+      const email = session.user.email ?? null;
+      const rawName =
+        (typeof meta?.full_name === 'string' && meta.full_name.trim()) ||
+        (typeof meta?.name === 'string' && meta.name.trim()) ||
+        (email ? email.split('@')[0] : 'Admin');
+      const rawAvatar =
+        (typeof meta?.avatar_url === 'string' && meta.avatar_url.trim()) ||
+        (typeof meta?.picture === 'string' && meta.picture.trim()) ||
+        null;
+      setAccount({ name: rawName, email, avatarUrl: rawAvatar });
       const res = await apiFetch<AdminOverview>('/admin/overview', { token });
       setData(res);
     } catch (err) {
@@ -621,6 +718,55 @@ export default function AdminOverviewPage() {
     );
   }
 
+  if (!loading && authState === 'unauthenticated') {
+    return (
+      <main className="web-shell web-gyro-stage flex items-center justify-center px-4 py-12">
+        <div className="web-gyro" aria-hidden="true">
+          <div className="web-gyro-ring web-gyro-r1" />
+          <div className="web-gyro-ring web-gyro-r2" />
+          <div className="web-gyro-ring web-gyro-r3" />
+        </div>
+        <section className="web-panel relative z-10 w-full max-w-md p-8 sm:p-10">
+          <div className="flex items-center gap-2.5">
+            <span
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-sm font-semibold"
+              style={{ backgroundColor: 'var(--web-accent)', color: 'var(--web-on-accent)' }}
+            >
+              B
+            </span>
+            <p className="text-sm font-semibold tracking-tight">Bagi.in Admin</p>
+          </div>
+
+          <h1 className="mt-7 text-2xl font-semibold tracking-tight">Selamat datang kembali</h1>
+
+          <button
+            type="button"
+            onClick={() => void handleGoogleLogin()}
+            disabled={loginBusy}
+            className="web-btn mt-6 flex min-h-12 w-full items-center justify-center gap-2.5 px-4 py-2.5 text-sm font-semibold disabled:opacity-50"
+          >
+            <GoogleMark />
+            <span>{loginBusy ? 'Memproses...' : 'Lanjutkan dengan Google'}</span>
+          </button>
+
+          {loginError && (
+            <p
+              role="alert"
+              className="mt-4 rounded-lg px-3 py-2.5 text-sm"
+              style={{
+                backgroundColor: '#fef3f2',
+                color: 'var(--web-bad)',
+                border: '1px solid #fecdca',
+              }}
+            >
+              {loginError}
+            </p>
+          )}
+        </section>
+      </main>
+    );
+  }
+
   return (
     <div className="web-shell">
       <div className="mx-auto flex max-w-7xl flex-col gap-5 px-4 py-4 sm:px-6 lg:flex-row lg:items-start lg:gap-6">
@@ -661,32 +807,20 @@ export default function AdminOverviewPage() {
               className="web-btn hidden min-h-9 min-w-9 items-center justify-center lg:inline-flex"
             >
               <span className={`inline-flex transition-transform duration-200 ${navCollapsed ? 'rotate-180' : ''}`}>
-                <ActionIcon kind="toggle" />
+                <ToggleIcon />
               </span>
             </button>
 
-            {/* Mobile compact actions + menu toggle */}
-            <div className="flex items-center gap-1.5 lg:hidden">
-              <button
-                type="button"
-                onClick={() => void loadOverview()}
-                disabled={loading}
-                aria-label="Muat ulang data"
-                title="Muat ulang"
-                className="web-btn inline-flex min-h-11 min-w-11 items-center justify-center disabled:opacity-50"
-              >
-                <ActionIcon kind="refresh" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setMobileMenuOpen((prev) => !prev)}
-                aria-expanded={mobileMenuOpen}
-                aria-controls="admin-nav-list"
-                className="web-btn min-h-11 px-3 text-xs font-medium"
-              >
-                {mobileMenuOpen ? 'Tutup' : 'Menu'}
-              </button>
-            </div>
+            {/* Mobile menu toggle */}
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              aria-expanded={mobileMenuOpen}
+              aria-controls="admin-nav-list"
+              className="web-btn min-h-11 px-3 text-xs font-medium lg:hidden"
+            >
+              {mobileMenuOpen ? 'Tutup' : 'Menu'}
+            </button>
           </div>
 
           <nav
@@ -719,64 +853,51 @@ export default function AdminOverviewPage() {
                 </button>
               );
             })}
-
-            <div
-              className="mt-1.5 flex flex-col gap-1 pt-2"
-              style={{ borderTop: '1px solid var(--web-border)' }}
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  void loadOverview();
-                  setMobileMenuOpen(false);
-                }}
-                disabled={loading}
-                aria-label="Muat ulang data"
-                title={navCollapsed ? 'Muat ulang' : undefined}
-                className={`web-nav-pill flex min-h-11 items-center gap-2.5 px-3 text-left text-sm font-medium disabled:opacity-50 ${
-                  navCollapsed ? 'lg:justify-center lg:px-0' : ''
-                }`}
-              >
-                <ActionIcon kind="refresh" />
-                <span className={`truncate whitespace-nowrap ${navCollapsed ? 'lg:hidden' : ''}`}>
-                  {loading ? 'Memuat...' : 'Muat ulang'}
-                </span>
-              </button>
-              <Link
-                href="/"
-                aria-label="Kembali ke beranda"
-                title={navCollapsed ? 'Beranda' : undefined}
-                className={`web-nav-pill flex min-h-11 items-center gap-2.5 px-3 text-sm font-medium ${
-                  navCollapsed ? 'lg:justify-center lg:px-0' : ''
-                }`}
-              >
-                <ActionIcon kind="home" />
-                <span className={`truncate whitespace-nowrap ${navCollapsed ? 'lg:hidden' : ''}`}>
-                  Beranda
-                </span>
-              </Link>
-            </div>
           </nav>
+
+          {account && (
+            <div
+              className={`mt-2.5 items-center gap-2.5 pt-2.5 ${
+                mobileMenuOpen ? 'flex' : 'hidden'
+              } lg:flex ${navCollapsed ? 'lg:justify-center' : ''}`}
+              style={{ borderTop: '1px solid var(--web-border)' }}
+              title={`${account.name}${account.email ? ` (${account.email})` : ''}`}
+            >
+              {account.avatarUrl ? (
+                <img
+                  src={account.avatarUrl}
+                  alt={account.name}
+                  referrerPolicy="no-referrer"
+                  className="h-8 w-8 shrink-0 rounded-full object-cover"
+                  style={{ border: '1px solid var(--web-border)' }}
+                />
+              ) : (
+                <span
+                  aria-hidden="true"
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold uppercase"
+                  style={{ backgroundColor: 'var(--web-accent-soft)', color: 'var(--web-accent)' }}
+                >
+                  {account.name.charAt(0)}
+                </span>
+              )}
+              <div className={`min-w-0 flex-1 ${navCollapsed ? 'lg:hidden' : ''}`}>
+                <p className="truncate text-xs font-semibold" style={{ color: 'var(--web-ink)' }}>
+                  {account.name}
+                </p>
+                {account.email && (
+                  <p className="truncate text-[11px]" style={{ color: 'var(--web-muted)' }}>
+                    {account.email}
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
         </aside>
 
         <main className="min-w-0 flex-1 space-y-6 pb-8 lg:pt-2">
           {loading ? (
             <div className="web-panel p-6 text-sm" style={{ color: 'var(--web-muted)' }}>
               Memuat ringkasan data dari API...
-            </div>
-          ) : authState === 'unauthenticated' ? (
-            <div className="web-panel max-w-lg space-y-4 p-6">
-              <h1 className="text-lg font-semibold">Masuk diperlukan</h1>
-              <p className="text-sm" style={{ color: 'var(--web-muted)' }}>
-                Masuk dengan akun admin yang terdaftar di <code>ADMIN_USER_IDS</code> untuk membuka
-                halaman ini.
-              </p>
-              <Link
-                href="/login"
-                className="web-btn-primary inline-flex min-h-11 items-center px-5 text-sm font-semibold"
-              >
-                Masuk sekarang
-              </Link>
             </div>
           ) : authState === 'forbidden' ? (
             <div className="web-panel max-w-lg space-y-3 p-6">
@@ -806,12 +927,12 @@ export default function AdminOverviewPage() {
                 <div>
                   <h1 className="text-2xl font-semibold tracking-tight">
                     {view === 'overview'
-                      ? 'Ringkasan keuangan'
+                      ? 'Dashboard'
                       : view === 'users'
                         ? 'Pengguna terdaftar'
                         : view === 'statuses'
                           ? 'Status tagihan'
-                          : 'Perangkat push aktif'}
+                          : 'Perangkat aktif'}
                   </h1>
                   <p className="mt-0.5 text-sm tabular-nums" style={{ color: 'var(--web-muted)' }}>
                     {formatRupiah(data.totals.activeVolumeMinor)} nominal aktif,{' '}
@@ -819,10 +940,13 @@ export default function AdminOverviewPage() {
                     sudah lunas. Diperbarui {formatDate(data.generatedAt)}.
                   </p>
                 </div>
-                <p className="text-xs tabular-nums" style={{ color: 'var(--web-muted)' }}>
-                  {data.usage.registeredUsers} akun, {data.usage.guestMembersCount} tamu tanpa akun,{' '}
-                  {data.usage.groupsCount} grup
-                </p>
+                <div className="flex flex-col items-start gap-2 sm:items-end">
+                  {view === 'overview' && <LiveClock />}
+                  <p className="text-xs tabular-nums" style={{ color: 'var(--web-muted)' }}>
+                    {data.usage.registeredUsers} akun, {data.usage.guestMembersCount} tamu tanpa akun,{' '}
+                    {data.usage.groupsCount} grup
+                  </p>
+                </div>
               </div>
 
               {(view === 'overview' || view === 'statuses') && (
@@ -847,9 +971,9 @@ export default function AdminOverviewPage() {
                   {view === 'overview' && (
                     <div className="web-panel p-5 lg:col-span-5">
                       <div className="mb-4">
-                        <h2 className="text-base font-semibold">Perangkat push</h2>
+                        <h2 className="text-base font-semibold">Perangkat aktif</h2>
                         <p className="text-xs" style={{ color: 'var(--web-muted)' }}>
-                          {totalDevices} token aktif terdaftar
+                          {totalDevices} perangkat aktif terdaftar
                         </p>
                       </div>
                       <PlatformDonut devices={data.usage.devicesByPlatform} />
@@ -902,12 +1026,12 @@ export default function AdminOverviewPage() {
               {view === 'devices' && (
                 <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
                   <div className="web-panel p-6 lg:col-span-7">
-                    <h2 className="mb-4 text-base font-semibold">Sebaran token perangkat</h2>
+                    <h2 className="mb-4 text-base font-semibold">Sebaran perangkat aktif</h2>
                     <PlatformDonut devices={data.usage.devicesByPlatform} />
                   </div>
                   <div className="web-panel flex flex-col justify-between gap-4 p-6 lg:col-span-5">
                     <div className="space-y-3 text-sm tabular-nums">
-                      <h2 className="text-base font-semibold">Ringkasan jangkauan push</h2>
+                      <h2 className="text-base font-semibold">Ringkasan perangkat</h2>
                       <div className="flex justify-between py-2" style={{ borderBottom: '1px solid var(--web-border)' }}>
                         <span style={{ color: 'var(--web-muted)' }}>Akun terdaftar</span>
                         <span className="font-semibold">{data.usage.registeredUsers}</span>
