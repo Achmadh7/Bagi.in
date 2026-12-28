@@ -74,7 +74,7 @@ export class AdminController {
         p.created_at,
         COALESCE(gm.groups_count, 0)::int AS groups_count,
         COALESCE(b.bills_created_count, 0)::int AS bills_created_count,
-        COALESCE(b.total_bill_minor, 0)::text AS total_bill_minor,
+        COALESCE(b.total_bill_minor, '0') AS total_bill_minor,
         COALESCE(dt.platforms, ARRAY[]::text[]) AS device_platforms
       FROM profiles p
       LEFT JOIN (

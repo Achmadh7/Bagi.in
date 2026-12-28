@@ -185,6 +185,6 @@ Full request and response schemas live in [docs/openapi.json](openapi.json). Con
 ## Operational limits and tradeoffs
 
 - Per-instance rate limiting: `enforceRateLimit()` keeps buckets in local process memory, which Vercel serverless instances do not share. Pair it with Vercel Firewall WAF rate-limit rules for strict enforcement in production.
-- Supabase Free tier: databases pause after 7 days of inactivity and lack automated daily backups or Point-in-Time Recovery. Follow [docs/backup-restore.md](backup-restore.md) for manual `pg_dump` runs and recovery steps.
+- Supabase Free tier: databases pause after 7 days of inactivity and lack automated daily backups or Point-in-Time Recovery. Run periodic manual `pg_dump` backups using the Session Pooler or direct connection URL.
 - Connection pooling: runtime traffic uses Supavisor Transaction mode (`:6543`) for IPv4 compatibility and serverless connection reuse. Backups and migrations that need session state require the Session Pooler or direct connection URL.
 - Migrations and rollbacks: because `apps/api`, `apps/web`, and installed Android APKs can be on different versions, schema changes should use expand-and-contract migrations.

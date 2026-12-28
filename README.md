@@ -69,7 +69,6 @@ All money math uses integer `BIGINT` minor units and deterministic largest-remai
 | `supabase/migrations` | Ordered SQL migrations `0001` through `0005` (`init_schema`, `rls_default_deny`, `storage_buckets`, `device_tokens`, `bill_category_note`). |
 | `docs/architecture.md` | System diagram, ERD, bill state machine, security boundaries, and calculation engine details. |
 | `docs/openapi.json` | Single OpenAPI contract exported from `apps/api`. |
-| `docs/backup-restore.md` | Manual `pg_dump` steps, Supabase Free 7-day pause recovery, and Vercel rollback procedure. |
 
 ## Deployment
 
@@ -87,7 +86,6 @@ All money math uses integer `BIGINT` minor units and deterministic largest-remai
 
 - [Architecture overview](docs/architecture.md)
 - [OpenAPI specification](docs/openapi.json)
-- [Backup, restore, and rollback guide](docs/backup-restore.md)
 - [Android client notes](apps/android/README.md)
 
 ## FAQ
