@@ -1,9 +1,10 @@
 import 'reflect-metadata';
 import { writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
-import { AppModule } from './app.module';
+import { AppModule } from './app.module.js';
 
 // Provide placeholder env so NestJS DI constructs without live DB access during OpenAPI export.
 process.env.DATABASE_URL ??= 'postgresql://placeholder:placeholder@127.0.0.1:6543/postgres';
@@ -19,7 +20,7 @@ async function exportOpenApi(): Promise<void> {
     .addBearerAuth()
     .build();
   const document = SwaggerModule.createDocument(app, config);
-  const outPath = resolve(__dirname, '../../../docs/openapi.json');
+  const outPath = resolve(dirname(fileURLToPath(import.meta.url)), '../../../docs/openapi.json');
   writeFileSync(outPath, `${JSON.stringify(document, null, 2)}\n`, 'utf8');
   await app.close();
   console.log(`Exported OpenAPI spec to ${outPath}`);

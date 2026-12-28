@@ -1,5 +1,5 @@
 import type { CorsOptions } from '@nestjs/common/interfaces/external/cors-options.interface';
-import { getAllowedOrigins } from './env';
+import { getAllowedOrigins } from './env.js';
 
 export function buildCorsOptions(): CorsOptions {
   const allowlist = new Set(getAllowedOrigins());

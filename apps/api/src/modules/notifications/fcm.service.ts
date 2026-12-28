@@ -1,9 +1,9 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { inArray } from 'drizzle-orm';
 import { importPKCS8, SignJWT } from 'jose';
-import { DB_TOKEN } from '../../db/client';
-import type { Database } from '../../db/client';
-import { deviceTokens } from '../../db/schema';
+import { DB_TOKEN } from '../../db/client.js';
+import type { Database } from '../../db/client.js';
+import { deviceTokens } from '../../db/schema.js';
 
 export const ANDROID_URGENT_CHANNEL_ID = 'bagiin_urgent';
 const FCM_SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';

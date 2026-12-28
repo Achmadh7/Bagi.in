@@ -1,9 +1,9 @@
 import { ConflictException, Inject, Injectable } from '@nestjs/common';
 import { and, eq, gt } from 'drizzle-orm';
-import { DB_TOKEN } from '../db/client';
-import type { Database } from '../db/client';
-import { idempotencyKeys } from '../db/schema';
-import { sha256Hex } from './crypto';
+import { DB_TOKEN } from '../db/client.js';
+import type { Database } from '../db/client.js';
+import { idempotencyKeys } from '../db/schema.js';
+import { sha256Hex } from './crypto.js';
 
 const TTL_MS = 24 * 60 * 60 * 1000;
 

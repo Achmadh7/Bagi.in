@@ -1,5 +1,5 @@
 import { Global, Module } from '@nestjs/common';
-import { FcmService } from './fcm.service';
+import { FcmService } from './fcm.service.js';
 
 @Global()
 @Module({

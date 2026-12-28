@@ -10,11 +10,11 @@ import {
 import { ApiBearerAuth, ApiProperty, ApiTags } from '@nestjs/swagger';
 import { IsIn, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
 import { and, eq, isNull } from 'drizzle-orm';
-import { AuthUser, CurrentUser, SupabaseJwksGuard } from '../../common/auth.guard';
-import { DB_TOKEN } from '../../db/client';
-import type { Database } from '../../db/client';
-import { bills, groupMembers } from '../../db/schema';
-import { SupabaseStorageService } from './supabase-storage.service';
+import { AuthUser, CurrentUser, SupabaseJwksGuard } from '../../common/auth.guard.js';
+import { DB_TOKEN } from '../../db/client.js';
+import type { Database } from '../../db/client.js';
+import { bills, groupMembers } from '../../db/schema.js';
+import { SupabaseStorageService } from './supabase-storage.service.js';
 
 export class CreateSignedUploadDto {
   @ApiProperty({ enum: ['receipts', 'payment-proofs', 'qris-codes'] })

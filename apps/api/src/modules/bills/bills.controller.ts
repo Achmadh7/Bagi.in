@@ -17,11 +17,11 @@ import {
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
-import { AuthUser, CurrentUser, SupabaseJwksGuard } from '../../common/auth.guard';
-import { generateSecureToken, parseBigIntMinor, sha256Hex } from '../../common/crypto';
-import { IdempotencyService } from '../../common/idempotency.service';
-import { DB_TOKEN } from '../../db/client';
-import type { Database } from '../../db/client';
+import { AuthUser, CurrentUser, SupabaseJwksGuard } from '../../common/auth.guard.js';
+import { generateSecureToken, parseBigIntMinor, sha256Hex } from '../../common/crypto.js';
+import { IdempotencyService } from '../../common/idempotency.service.js';
+import { DB_TOKEN } from '../../db/client.js';
+import type { Database } from '../../db/client.js';
 import {
   billAuditLogs,
   billItemAssignments,
@@ -32,10 +32,10 @@ import {
   groupMembers,
   groups,
   paymentMethods,
-} from '../../db/schema';
-import { calculateBill } from '../calculator/calculator.service';
-import { FcmService } from '../notifications/fcm.service';
-import { SupabaseStorageService } from '../storage/supabase-storage.service';
+} from '../../db/schema.js';
+import { calculateBill } from '../calculator/calculator.service.js';
+import { FcmService } from '../notifications/fcm.service.js';
+import { SupabaseStorageService } from '../storage/supabase-storage.service.js';
 import {
   CreateBillDto,
   LockClaimsDto,
@@ -43,7 +43,7 @@ import {
   ReopenClaimingDto,
   RotateShareLinkDto,
   UpdateBillDto,
-} from './bills.dto';
+} from './bills.dto.js';
 
 @ApiTags('bills')
 @ApiBearerAuth()

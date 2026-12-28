@@ -1,6 +1,6 @@
 import { Global, Module } from '@nestjs/common';
-import { StorageController } from './storage.controller';
-import { SupabaseStorageService } from './supabase-storage.service';
+import { StorageController } from './storage.controller.js';
+import { SupabaseStorageService } from './supabase-storage.service.js';
 
 @Global()
 @Module({

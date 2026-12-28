@@ -3,9 +3,9 @@ import express from 'express';
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { ExpressAdapter } from '@nestjs/platform-express';
-import { AppModule } from '../src/app.module';
-import { buildCorsOptions } from '../src/common/cors';
-import { GlobalExceptionFilter } from '../src/common/http-exception.filter';
+import { AppModule } from '../src/app.module.js';
+import { buildCorsOptions } from '../src/common/cors.js';
+import { GlobalExceptionFilter } from '../src/common/http-exception.filter.js';
 
 const server = express();
 let initPromise: Promise<void> | null = null;

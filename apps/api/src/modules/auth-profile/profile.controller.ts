@@ -13,12 +13,12 @@ import {
 import { ApiBearerAuth, ApiProperty, ApiTags } from '@nestjs/swagger';
 import { IsBoolean, IsIn, IsOptional, IsString, Length } from 'class-validator';
 import { and, eq } from 'drizzle-orm';
-import { AuthUser, CurrentUser, SupabaseJwksGuard } from '../../common/auth.guard';
-import { normalizeDisplayName } from '../../common/crypto';
-import { DB_TOKEN } from '../../db/client';
-import type { Database } from '../../db/client';
-import { deviceTokens, paymentMethods, profiles } from '../../db/schema';
-import { SupabaseStorageService } from '../storage/supabase-storage.service';
+import { AuthUser, CurrentUser, SupabaseJwksGuard } from '../../common/auth.guard.js';
+import { normalizeDisplayName } from '../../common/crypto.js';
+import { DB_TOKEN } from '../../db/client.js';
+import type { Database } from '../../db/client.js';
+import { deviceTokens, paymentMethods, profiles } from '../../db/schema.js';
+import { SupabaseStorageService } from '../storage/supabase-storage.service.js';
 
 export class RegisterDeviceTokenDto {
   @ApiProperty({ description: 'FCM or Web Push registration token' })

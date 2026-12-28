@@ -2,10 +2,10 @@ import 'reflect-metadata';
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
-import { AppModule } from './app.module';
-import { buildCorsOptions } from './common/cors';
-import { GlobalExceptionFilter } from './common/http-exception.filter';
-import { logJson } from './common/logger';
+import { AppModule } from './app.module.js';
+import { buildCorsOptions } from './common/cors.js';
+import { GlobalExceptionFilter } from './common/http-exception.filter.js';
+import { logJson } from './common/logger.js';
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule);

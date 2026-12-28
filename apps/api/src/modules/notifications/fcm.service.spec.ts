@@ -5,7 +5,7 @@ import {
   buildFcmMessage,
   FcmService,
   readFcmConfig,
-} from './fcm.service';
+} from './fcm.service.js';
 
 function makeTestPrivateKey(): string {
   const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });

@@ -7,7 +7,7 @@ import {
   SimplifiedTransfer,
   UnclaimedItemSummary,
   WeightedEntry,
-} from './calculator.types';
+} from './calculator.types.js';
 
 const BPS_DENOMINATOR = 10_000n;
 const UNCLAIMED_BUCKET_ID = '__unclaimed__';

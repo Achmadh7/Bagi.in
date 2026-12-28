@@ -4,8 +4,8 @@ import {
   calculateBill,
   halfUpDiv,
   simplifyGroupDebts,
-} from './calculator.service';
-import { BillCalculationError } from './calculator.types';
+} from './calculator.service.js';
+import { BillCalculationError } from './calculator.types.js';
 
 describe('halfUpDiv', () => {
   it('rounds .5 away from zero', () => {

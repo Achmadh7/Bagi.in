@@ -6,8 +6,8 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { BillCalculationError } from '../modules/calculator/calculator.types';
-import { logJson } from './logger';
+import { BillCalculationError } from '../modules/calculator/calculator.types.js';
+import { logJson } from './logger.js';
 
 @Catch()
 export class GlobalExceptionFilter implements ExceptionFilter {

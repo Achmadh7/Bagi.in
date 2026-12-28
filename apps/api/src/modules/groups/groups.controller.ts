@@ -14,16 +14,16 @@ import {
 import { ApiBearerAuth, ApiProperty, ApiTags } from '@nestjs/swagger';
 import { IsOptional, IsString, Length } from 'class-validator';
 import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
-import { AuthUser, CurrentUser, SupabaseJwksGuard } from '../../common/auth.guard';
+import { AuthUser, CurrentUser, SupabaseJwksGuard } from '../../common/auth.guard.js';
 import {
   generateSecureToken,
   normalizeDisplayName,
   sha256Hex,
-} from '../../common/crypto';
-import { DB_TOKEN } from '../../db/client';
-import type { Database } from '../../db/client';
-import { bills, billShares, groupMembers, groups, profiles } from '../../db/schema';
-import { simplifyGroupDebts } from '../calculator/calculator.service';
+} from '../../common/crypto.js';
+import { DB_TOKEN } from '../../db/client.js';
+import type { Database } from '../../db/client.js';
+import { bills, billShares, groupMembers, groups, profiles } from '../../db/schema.js';
+import { simplifyGroupDebts } from '../calculator/calculator.service.js';
 
 export class CreateGroupDto {
   @ApiProperty({ example: 'Makan Malam Tim' })

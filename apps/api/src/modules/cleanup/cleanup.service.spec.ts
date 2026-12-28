@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Database } from '../../db/client';
-import type { SupabaseStorageService } from '../storage/supabase-storage.service';
-import { runExpiredMediaCleanup } from './cleanup.service';
+import type { Database } from '../../db/client.js';
+import type { SupabaseStorageService } from '../storage/supabase-storage.service.js';
+import { runExpiredMediaCleanup } from './cleanup.service.js';
 
 function createMockDb(options: {
   executionAlreadyRan?: boolean;

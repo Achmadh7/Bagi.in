@@ -17,11 +17,11 @@ import { ApiProperty, ApiTags } from '@nestjs/swagger';
 import { IsIn, IsInt, IsOptional, IsString, Length, Max, Min } from 'class-validator';
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { Request } from 'express';
-import { normalizeDisplayName, sha256Hex } from '../../common/crypto';
-import { IdempotencyService } from '../../common/idempotency.service';
-import { enforceRateLimit } from '../../common/rate-limit';
-import { DB_TOKEN } from '../../db/client';
-import type { Database } from '../../db/client';
+import { normalizeDisplayName, sha256Hex } from '../../common/crypto.js';
+import { IdempotencyService } from '../../common/idempotency.service.js';
+import { enforceRateLimit } from '../../common/rate-limit.js';
+import { DB_TOKEN } from '../../db/client.js';
+import type { Database } from '../../db/client.js';
 import {
   billAuditLogs,
   billItemAssignments,
@@ -31,10 +31,10 @@ import {
   billShares,
   groupMembers,
   paymentMethods,
-} from '../../db/schema';
-import { calculateBill } from '../calculator/calculator.service';
-import { FcmService } from '../notifications/fcm.service';
-import { SupabaseStorageService } from '../storage/supabase-storage.service';
+} from '../../db/schema.js';
+import { calculateBill } from '../calculator/calculator.service.js';
+import { FcmService } from '../notifications/fcm.service.js';
+import { SupabaseStorageService } from '../storage/supabase-storage.service.js';
 
 const MAX_PARTICIPANTS_PER_BILL = 50;
 

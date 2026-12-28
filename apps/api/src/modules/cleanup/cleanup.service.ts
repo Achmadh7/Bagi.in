@@ -1,7 +1,7 @@
 import { and, eq, inArray, isNotNull, lt, or, sql } from 'drizzle-orm';
-import type { Database } from '../../db/client';
-import { bills, billShares, idempotencyKeys, scheduleRuns } from '../../db/schema';
-import { SupabaseStorageService } from '../storage/supabase-storage.service';
+import type { Database } from '../../db/client.js';
+import { bills, billShares, idempotencyKeys, scheduleRuns } from '../../db/schema.js';
+import { SupabaseStorageService } from '../storage/supabase-storage.service.js';
 
 const RETENTION_DAYS = 30;
 const JOB_NAME = 'cleanup-expired-media';

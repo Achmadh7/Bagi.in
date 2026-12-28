@@ -1,8 +1,8 @@
 import { handleSchedule } from '@vercel/schedules';
-import { getDb } from '../src/db/client';
-import { runExpiredMediaCleanup } from '../src/modules/cleanup/cleanup.service';
-import { SupabaseStorageService } from '../src/modules/storage/supabase-storage.service';
-import { logJson } from '../src/common/logger';
+import { getDb } from '../src/db/client.js';
+import { runExpiredMediaCleanup } from '../src/modules/cleanup/cleanup.service.js';
+import { SupabaseStorageService } from '../src/modules/storage/supabase-storage.service.js';
+import { logJson } from '../src/common/logger.js';
 
 // Private Vercel Schedules target (no public URL, no CRON_SECRET required).
 export const POST = handleSchedule(async (metadata) => {

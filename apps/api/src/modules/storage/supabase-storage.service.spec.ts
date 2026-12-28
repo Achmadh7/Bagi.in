@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SupabaseStorageService } from './supabase-storage.service';
+import { SupabaseStorageService } from './supabase-storage.service.js';
 
 describe('SupabaseStorageService guards', () => {
   const storage = new SupabaseStorageService();
