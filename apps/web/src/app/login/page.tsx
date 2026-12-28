@@ -1,6 +1,6 @@
 'use client';
 
-import { FormEvent, Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { getSupabaseBrowser } from '@/lib/supabase';
@@ -30,8 +30,7 @@ function GoogleMark() {
 
 function LoginContent() {
   const searchParams = useSearchParams();
-  const [email, setEmail] = useState('');
-  const [status, setStatus] = useState<'idle' | 'loading' | 'sent' | 'error'>('idle');
+  const [status, setStatus] = useState<'idle' | 'loading' | 'error'>('idle');
   const [message, setMessage] = useState('');
 
   useEffect(() => {
@@ -62,31 +61,6 @@ function LoginContent() {
     }
   }
 
-  async function handleEmailOtp(e: FormEvent) {
-    e.preventDefault();
-    if (!email.trim()) {
-      setStatus('error');
-      setMessage('Masukkan alamat email terlebih dahulu.');
-      return;
-    }
-    setStatus('loading');
-    setMessage('');
-    try {
-      const supabase = getSupabaseBrowser();
-      const emailRedirectTo = `${window.location.origin}/auth/callback`;
-      const { error } = await supabase.auth.signInWithOtp({
-        email: email.trim(),
-        options: { emailRedirectTo },
-      });
-      if (error) throw error;
-      setStatus('sent');
-      setMessage('Tautan masuk sudah dikirim ke email Anda. Periksa kotak masuk atau folder spam.');
-    } catch (err) {
-      setStatus('error');
-      setMessage(err instanceof Error ? err.message : 'Gagal mengirim tautan masuk.');
-    }
-  }
-
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-4 py-10">
       <div className="coui-card p-6">
@@ -106,50 +80,11 @@ function LoginContent() {
           className="coui-btn-secondary mt-6 flex min-h-12 w-full items-center justify-center gap-2.5 px-4 py-2.5 text-sm font-semibold disabled:opacity-50"
         >
           <GoogleMark />
-          <span>Lanjutkan dengan Google</span>
+          <span>{status === 'loading' ? 'Memproses...' : 'Lanjutkan dengan Google'}</span>
         </button>
 
-        <div
-          className="my-5 flex items-center gap-3 text-xs"
-          style={{ color: 'var(--coui-label-tertiary)' }}
-        >
-          <span className="h-px flex-1" style={{ backgroundColor: 'var(--coui-divider)' }} />
-          <span>atau email</span>
-          <span className="h-px flex-1" style={{ backgroundColor: 'var(--coui-divider)' }} />
-        </div>
-
-        <form onSubmit={handleEmailOtp} className="space-y-3">
-          <div>
-            <label htmlFor="email" className="block text-sm font-medium">
-              Alamat Email
-            </label>
-            <input
-              id="email"
-              type="email"
-              autoComplete="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="nama@email.com"
-              className="coui-input mt-1 min-h-11 w-full px-3 py-2 text-base"
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={status === 'loading'}
-            className="coui-btn-primary min-h-11 w-full px-4 py-2.5 text-sm font-semibold disabled:opacity-50"
-          >
-            {status === 'loading' ? 'Memproses...' : 'Kirim Tautan Masuk'}
-          </button>
-        </form>
-
         {message && (
-          <p
-            role={status === 'error' ? 'alert' : 'status'}
-            className={`mt-4 p-3 text-sm ${
-              status === 'error' ? 'coui-alert-error' : 'coui-alert-info'
-            }`}
-          >
+          <p role="alert" className="coui-alert-error mt-4 p-3 text-sm">
             {message}
           </p>
         )}

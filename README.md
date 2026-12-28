@@ -2,7 +2,7 @@
 
 Aplikasi *split bill* lintas platform tanpa AI:
 - **`apps/api`** (Vercel Hobby Project 1): REST API **NestJS** (Node.js >= 22, Drizzle ORM, Supavisor `:6543`) + **FCM HTTP v1** high-priority push notifications (tanpa `firebase-admin`) + private **Vercel Schedules** job untuk pembersihan otomatis foto struk & bukti transfer 30 hari setelah bill `settled`/`cancelled`.
-- **`apps/web`** (Vercel Hobby Project 2): **Next.js App Router PWA** bertema **ColorOS 17 (`suqi8/coui` tokens)** ramah iOS Safari (Google OAuth PKCE `/auth/callback` & Email OTP, mode `itemized`/`equal`/`exact`/`percentage`, edit & batalkan bill, klaim item mandiri & tambah nama di `/b/[token]`, `<input capture="environment">`, viewer zoom foto struk, Service Worker push handler, petunjuk *Add to Home Screen* & *in-app browser* WhatsApp).
+- **`apps/web`** (Vercel Hobby Project 2): **Next.js App Router PWA** bertema **ColorOS 17 (`suqi8/coui` tokens)** ramah iOS Safari (Google OAuth PKCE `/auth/callback`, mode `itemized`/`equal`/`exact`/`percentage`, edit & batalkan bill, klaim item mandiri & tambah nama di `/b/[token]`, `<input capture="environment">`, viewer zoom foto struk, Service Worker push handler, petunjuk *Add to Home Screen* & *in-app browser* WhatsApp).
 - **`apps/android`**: **Android Native Kotlin** (Jetpack Compose + **`io.github.suqi8.coui.kmp:coui-ui:2.3.0`**) dengan Login Google (Credential Manager → Supabase Auth ID token), Keystore AES-256-GCM session storage, dan FCM heads-up pop-up channel `IMPORTANCE_HIGH`.
 - **`supabase/migrations`**: skema PostgreSQL (`BIGINT`), `device_tokens` FCM, RLS *default-deny*, dan bucket Storage private (`receipts`, `payment-proofs`, `qris-codes`).
 - **`docs/openapi.json`**: kontrak OpenAPI tunggal.
