@@ -1,0 +1,20 @@
+{
+  "name": "Bagi.in",
+  "short_name": "Bagi.in",
+  "description": "Bagi tagihan makan bareng, klaim item sendiri, dan pantau pelunasan tanpa ribet.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F0F1F2",
+  "theme_color": "#0080FF",
+  "lang": "id",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

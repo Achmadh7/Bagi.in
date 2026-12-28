@@ -1,0 +1,26 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "fluid": true,
+  "functions": {
+    "api/cleanup-media.ts": {
+      "experimentalTriggers": [
+        {
+          "type": "schedule/v1beta"
+        }
+      ]
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/((?!api/).*)",
+      "destination": "/api/index"
+    }
+  ],
+  "schedules": {
+    "cleanup-expired-media": {
+      "schedule": "0 3 * * *",
+      "timezone": "Asia/Jakarta",
+      "function": "api/cleanup-media"
+    }
+  }
+}

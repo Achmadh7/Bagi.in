@@ -1,0 +1,1592 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/health": {
+      "get": {
+        "operationId": "HealthController_check",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "health"
+        ]
+      }
+    },
+    "/me": {
+      "get": {
+        "operationId": "ProfileController_getMe",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "profile"
+        ]
+      },
+      "patch": {
+        "operationId": "ProfileController_updateMe",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProfileDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "profile"
+        ]
+      },
+      "delete": {
+        "operationId": "ProfileController_deleteMe",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "profile"
+        ]
+      }
+    },
+    "/me/payment-methods": {
+      "post": {
+        "operationId": "ProfileController_addPaymentMethod",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePaymentMethodDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "profile"
+        ]
+      }
+    },
+    "/me/payment-methods/{id}": {
+      "delete": {
+        "operationId": "ProfileController_removePaymentMethod",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "profile"
+        ]
+      }
+    },
+    "/me/device-tokens": {
+      "post": {
+        "operationId": "ProfileController_registerDeviceToken",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterDeviceTokenDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "profile"
+        ]
+      }
+    },
+    "/me/device-tokens/unregister": {
+      "post": {
+        "operationId": "ProfileController_unregisterDeviceToken",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnregisterDeviceTokenDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "profile"
+        ]
+      }
+    },
+    "/groups": {
+      "get": {
+        "operationId": "GroupsController_listMyGroups",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "groups"
+        ]
+      },
+      "post": {
+        "operationId": "GroupsController_createGroup",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateGroupDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "groups"
+        ]
+      }
+    },
+    "/groups/{id}": {
+      "get": {
+        "operationId": "GroupsController_getGroup",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "groups"
+        ]
+      },
+      "patch": {
+        "operationId": "GroupsController_updateGroup",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateGroupDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "groups"
+        ]
+      }
+    },
+    "/groups/{id}/members": {
+      "post": {
+        "operationId": "GroupsController_addPlaceholderMember",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddGroupMemberDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "groups"
+        ]
+      }
+    },
+    "/groups/{id}/join-link/rotate": {
+      "post": {
+        "operationId": "GroupsController_rotateJoinLink",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "groups"
+        ]
+      }
+    },
+    "/groups/join": {
+      "post": {
+        "operationId": "GroupsController_joinByToken",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JoinGroupDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "groups"
+        ]
+      }
+    },
+    "/groups/{id}/balances": {
+      "get": {
+        "operationId": "GroupsController_getGroupBalances",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "groups"
+        ]
+      }
+    },
+    "/bills": {
+      "post": {
+        "operationId": "BillsController_createBill",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBillDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "bills"
+        ]
+      }
+    },
+    "/bills/{id}": {
+      "get": {
+        "operationId": "BillsController_getBill",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "bills"
+        ]
+      },
+      "patch": {
+        "operationId": "BillsController_updateBill",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateBillDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "bills"
+        ]
+      },
+      "delete": {
+        "operationId": "BillsController_deleteDraftBill",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "bills"
+        ]
+      }
+    },
+    "/bills/{id}/open-claiming": {
+      "post": {
+        "operationId": "BillsController_openClaiming",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "bills"
+        ]
+      }
+    },
+    "/bills/{id}/lock-claims": {
+      "post": {
+        "operationId": "BillsController_lockClaims",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LockClaimsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "bills"
+        ]
+      }
+    },
+    "/bills/{id}/reopen-claiming": {
+      "post": {
+        "operationId": "BillsController_reopenClaiming",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReopenClaimingDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "bills"
+        ]
+      }
+    },
+    "/bills/{id}/cancel": {
+      "post": {
+        "operationId": "BillsController_cancelBill",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "bills"
+        ]
+      }
+    },
+    "/bills/{id}/share-link/rotate": {
+      "post": {
+        "operationId": "BillsController_rotateShareLink",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RotateShareLinkDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "bills"
+        ]
+      }
+    },
+    "/bills/{id}/share-link": {
+      "delete": {
+        "operationId": "BillsController_revokeShareLink",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "bills"
+        ]
+      }
+    },
+    "/bills/{id}/shares/{shareId}/verify": {
+      "post": {
+        "operationId": "BillsController_verifyPayment",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "shareId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "bills"
+        ]
+      }
+    },
+    "/bills/{id}/shares/{shareId}/reject": {
+      "post": {
+        "operationId": "BillsController_rejectPayment",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "shareId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectPaymentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "bills"
+        ]
+      }
+    },
+    "/bills/{id}/shares/{shareId}/revert": {
+      "post": {
+        "operationId": "BillsController_revertPayment",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "shareId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "bills"
+        ]
+      }
+    },
+    "/public/bills/{token}": {
+      "get": {
+        "operationId": "PublicShareController_getPublicBill",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "public-share"
+        ]
+      }
+    },
+    "/public/bills/{token}/guest-join": {
+      "post": {
+        "operationId": "PublicShareController_guestJoin",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuestJoinDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "public-share"
+        ]
+      }
+    },
+    "/public/bills/{token}/items/{itemId}/claim": {
+      "put": {
+        "operationId": "PublicShareController_claimItem",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "itemId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClaimItemDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "public-share"
+        ]
+      }
+    },
+    "/public/bills/{token}/proof-upload-url": {
+      "post": {
+        "operationId": "PublicShareController_createGuestProofUploadUrl",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuestProofUploadDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "public-share"
+        ]
+      }
+    },
+    "/public/bills/{token}/shares/{shareId}/claim-payment": {
+      "post": {
+        "operationId": "PublicShareController_claimPayment",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "shareId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClaimPaymentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "public-share"
+        ]
+      }
+    },
+    "/storage/signed-upload-url": {
+      "post": {
+        "operationId": "StorageController_createUploadUrl",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSignedUploadDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "storage"
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "Bagi.in API",
+    "description": "Kontrak REST API tunggal untuk Web PWA (Next.js) dan Android (Kotlin).",
+    "version": "0.1.0",
+    "contact": {}
+  },
+  "tags": [],
+  "servers": [],
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "type": "http"
+      }
+    },
+    "schemas": {
+      "UpdateProfileDto": {
+        "type": "object",
+        "properties": {
+          "displayName": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 60
+          },
+          "avatarUrl": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "displayName"
+        ]
+      },
+      "CreatePaymentMethodDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "bank",
+              "ewallet",
+              "qris"
+            ]
+          },
+          "providerName": {
+            "type": "string",
+            "example": "BCA"
+          },
+          "accountNumber": {
+            "type": "string"
+          },
+          "accountHolder": {
+            "type": "string"
+          },
+          "qrisStoragePath": {
+            "type": "string"
+          },
+          "isDefault": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "providerName",
+          "accountHolder"
+        ]
+      },
+      "RegisterDeviceTokenDto": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "FCM or Web Push registration token"
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "android",
+              "web",
+              "ios_web"
+            ]
+          },
+          "deviceLabel": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "platform"
+        ]
+      },
+      "UnregisterDeviceTokenDto": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ]
+      },
+      "CreateGroupDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Makan Malam Tim"
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "AddGroupMemberDto": {
+        "type": "object",
+        "properties": {
+          "displayName": {
+            "type": "string",
+            "example": "Budi"
+          }
+        },
+        "required": [
+          "displayName"
+        ]
+      },
+      "JoinGroupDto": {
+        "type": "object",
+        "properties": {
+          "joinToken": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "joinToken"
+        ]
+      },
+      "ItemAssignmentDto": {
+        "type": "object",
+        "properties": {
+          "groupMemberId": {
+            "type": "string"
+          },
+          "sharesCount": {
+            "type": "number",
+            "example": 1,
+            "minimum": 1
+          }
+        },
+        "required": [
+          "groupMemberId",
+          "sharesCount"
+        ]
+      },
+      "BillItemDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "example": "Pizza Margherita"
+          },
+          "quantity": {
+            "type": "number",
+            "example": 1,
+            "minimum": 1
+          },
+          "unitPriceMinor": {
+            "type": "string",
+            "example": "120000"
+          },
+          "totalPriceMinor": {
+            "type": "string",
+            "example": "120000"
+          },
+          "claimMode": {
+            "type": "string",
+            "enum": [
+              "shared",
+              "per_unit"
+            ]
+          },
+          "assignments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemAssignmentDto"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "quantity",
+          "unitPriceMinor",
+          "totalPriceMinor",
+          "claimMode"
+        ]
+      },
+      "ExactShareDto": {
+        "type": "object",
+        "properties": {
+          "groupMemberId": {
+            "type": "string"
+          },
+          "amountMinor": {
+            "type": "string",
+            "example": "50000"
+          }
+        },
+        "required": [
+          "groupMemberId",
+          "amountMinor"
+        ]
+      },
+      "PercentageShareDto": {
+        "type": "object",
+        "properties": {
+          "groupMemberId": {
+            "type": "string"
+          },
+          "bps": {
+            "type": "number",
+            "example": 5000,
+            "description": "Basis points (10000 = 100%)"
+          }
+        },
+        "required": [
+          "groupMemberId",
+          "bps"
+        ]
+      },
+      "CreateBillDto": {
+        "type": "object",
+        "properties": {
+          "groupId": {
+            "type": "string"
+          },
+          "payerMemberId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "example": "Makan Siang Sate"
+          },
+          "billDate": {
+            "type": "string",
+            "example": "2026-12-28"
+          },
+          "splitMode": {
+            "type": "string",
+            "enum": [
+              "equal",
+              "exact",
+              "percentage",
+              "itemized"
+            ]
+          },
+          "participantMemberIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "allowSelfClaim": {
+            "type": "boolean",
+            "default": false
+          },
+          "allowGuestJoin": {
+            "type": "boolean",
+            "default": true
+          },
+          "publishImmediately": {
+            "type": "boolean",
+            "default": false
+          },
+          "subtotalMinor": {
+            "type": "string",
+            "example": "100000"
+          },
+          "discountMinor": {
+            "type": "string",
+            "example": "0"
+          },
+          "discountBps": {
+            "type": "number",
+            "default": 0
+          },
+          "serviceBps": {
+            "type": "number",
+            "default": 0
+          },
+          "taxBps": {
+            "type": "number",
+            "default": 0
+          },
+          "taxIncludesService": {
+            "type": "boolean",
+            "default": true
+          },
+          "discountBeforeTax": {
+            "type": "boolean",
+            "default": true
+          },
+          "receiptStoragePath": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BillItemDto"
+            }
+          },
+          "exactShares": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExactShareDto"
+            }
+          },
+          "percentageShares": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PercentageShareDto"
+            }
+          }
+        },
+        "required": [
+          "groupId",
+          "payerMemberId",
+          "title",
+          "billDate",
+          "splitMode",
+          "participantMemberIds"
+        ]
+      },
+      "UpdateBillDto": {
+        "type": "object",
+        "properties": {
+          "expectedVersion": {
+            "type": "number",
+            "example": 1
+          },
+          "title": {
+            "type": "string"
+          },
+          "billDate": {
+            "type": "string",
+            "example": "2026-12-28"
+          },
+          "discountMinor": {
+            "type": "string"
+          },
+          "serviceBps": {
+            "type": "number"
+          },
+          "taxBps": {
+            "type": "number"
+          },
+          "taxIncludesService": {
+            "type": "boolean"
+          },
+          "discountBeforeTax": {
+            "type": "boolean"
+          },
+          "receiptStoragePath": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "expectedVersion"
+        ]
+      },
+      "LockClaimsDto": {
+        "type": "object",
+        "properties": {
+          "expectedVersion": {
+            "type": "number",
+            "example": 1
+          },
+          "unclaimedResolution": {
+            "type": "string",
+            "enum": [
+              "split_even",
+              "assign_payer"
+            ]
+          }
+        },
+        "required": [
+          "expectedVersion"
+        ]
+      },
+      "ReopenClaimingDto": {
+        "type": "object",
+        "properties": {
+          "expectedVersion": {
+            "type": "number",
+            "example": 2
+          }
+        },
+        "required": [
+          "expectedVersion"
+        ]
+      },
+      "RotateShareLinkDto": {
+        "type": "object",
+        "properties": {
+          "allowGuestClaimItems": {
+            "type": "boolean",
+            "default": true
+          },
+          "allowGuestClaimPayment": {
+            "type": "boolean",
+            "default": true
+          }
+        }
+      },
+      "RejectPaymentDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "example": "Nominal kurang Rp5.000"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "GuestJoinDto": {
+        "type": "object",
+        "properties": {
+          "displayName": {
+            "type": "string",
+            "example": "Dimas"
+          }
+        },
+        "required": [
+          "displayName"
+        ]
+      },
+      "ClaimItemDto": {
+        "type": "object",
+        "properties": {
+          "groupMemberId": {
+            "type": "string"
+          },
+          "sharesCount": {
+            "type": "number",
+            "example": 1,
+            "minimum": 0,
+            "description": "0 removes claim"
+          }
+        },
+        "required": [
+          "groupMemberId",
+          "sharesCount"
+        ]
+      },
+      "GuestProofUploadDto": {
+        "type": "object",
+        "properties": {
+          "mimeType": {
+            "type": "string",
+            "enum": [
+              "image/jpeg",
+              "image/png",
+              "image/webp"
+            ]
+          },
+          "sizeBytes": {
+            "type": "number",
+            "maximum": 5242880
+          }
+        },
+        "required": [
+          "mimeType"
+        ]
+      },
+      "ClaimPaymentDto": {
+        "type": "object",
+        "properties": {
+          "proofStoragePath": {
+            "type": "string"
+          },
+          "claimedByLabel": {
+            "type": "string"
+          }
+        }
+      },
+      "CreateSignedUploadDto": {
+        "type": "object",
+        "properties": {
+          "bucket": {
+            "type": "string",
+            "enum": [
+              "receipts",
+              "payment-proofs",
+              "qris-codes"
+            ]
+          },
+          "mimeType": {
+            "type": "string",
+            "enum": [
+              "image/jpeg",
+              "image/png",
+              "image/webp"
+            ]
+          },
+          "sizeBytes": {
+            "type": "number",
+            "maximum": 5242880
+          },
+          "billId": {
+            "type": "string",
+            "description": "Required for payment-proofs bucket"
+          }
+        },
+        "required": [
+          "bucket",
+          "mimeType"
+        ]
+      }
+    }
+  }
+}
