@@ -125,4 +125,3 @@ Open-source projects and platforms used by Bagi.in:
 - [suqi8/coui](https://github.com/suqi8/coui) for ColorOS 17 UI components (`coui-ui:2.3.0`) and mobile design tokens.
 - [NestJS](https://nestjs.com), [Next.js](https://nextjs.org), [Drizzle ORM](https://orm.drizzle.team), [Supabase](https://supabase.com), and [Firebase Cloud Messaging](https://firebase.google.com/docs/cloud-messaging).
 - [Vitest](https://vitest.dev), [Tailwind CSS](https://tailwindcss.com), and [jose](https://github.com/panva/jose).
-- README layout inspired by [Dompetku](https://github.com/Achmadh7/Dompetku).
