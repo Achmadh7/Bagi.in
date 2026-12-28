@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { getSupabaseBrowser } from '@/lib/supabase';
@@ -9,8 +9,12 @@ function AuthCallbackContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [error, setError] = useState('');
+  const handledRef = useRef(false);
 
   useEffect(() => {
+    if (handledRef.current) return;
+    handledRef.current = true;
+
     let active = true;
     (async () => {
       const oauthError = searchParams.get('error_description') ?? searchParams.get('error');
@@ -19,18 +23,23 @@ function AuthCallbackContent() {
         return;
       }
 
+      const supabase = getSupabaseBrowser();
       try {
-        const supabase = getSupabaseBrowser();
         const code = searchParams.get('code');
         if (code) {
           const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
           if (exchangeError) throw exchangeError;
         } else {
-          // Implicit/hash fallback or already-hydrated session
           await supabase.auth.getSession();
         }
         if (active) router.replace('/');
       } catch (err) {
+        // If another tab or prior attempt already hydrated a valid session, continue home.
+        const { data } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
+        if (data.session) {
+          if (active) router.replace('/');
+          return;
+        }
         if (active) {
           setError(err instanceof Error ? err.message : 'Gagal menyelesaikan login Google.');
         }

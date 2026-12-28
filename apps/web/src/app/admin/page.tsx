@@ -202,131 +202,151 @@ function calcPercent(part: bigint | number, whole: bigint | number): number {
   return Number((p * 100n) / w);
 }
 
+function statusBarPalette(status: string): { front: string; side: string; top: string } {
+  switch (status) {
+    case 'settled':
+      return { front: '#0b7a50', side: '#075236', top: '#1da572' };
+    case 'published':
+      return { front: '#1456d9', side: '#0d3b96', top: '#3c77ec' };
+    case 'claiming':
+      return { front: '#d97706', side: '#995304', top: '#f09a32' };
+    case 'cancelled':
+      return { front: '#b42318', side: '#7d1810', top: '#d6453a' };
+    default:
+      return { front: '#64748b', side: '#475569', top: '#8494a9' };
+  }
+}
+
 function StatusBarChart({ buckets }: { buckets: StatusBucket[] }) {
   const values = buckets.map((b) => BigInt(b.totalMinor || '0'));
   const maxVal = values.reduce((m, v) => (v > m ? v : m), 0n);
-  const barW = 68;
-  const gap = 28;
-  const padX = 16;
-  const chartW = padX * 2 + buckets.length * barW + Math.max(0, buckets.length - 1) * gap;
-  const chartH = 196;
-  const baseLineY = 160;
-  const maxBarH = 112;
+  const maxBarH = 120;
 
   return (
-    <div className="w-full overflow-x-auto">
-      <svg
-        viewBox={`0 0 ${chartW} ${chartH}`}
-        className="h-auto w-full min-w-[420px]"
-        role="img"
-        aria-label="Grafik kolom nominal per status tagihan"
-      >
-        <line x1={padX} y1={baseLineY} x2={chartW - padX} y2={baseLineY} stroke="var(--web-border)" strokeWidth="1" />
+    <div
+      className="web-bar3d-scene w-full overflow-x-auto"
+      role="img"
+      aria-label="Grafik balok 3D nominal per status tagihan"
+    >
+      <div className="web-bar3d-grid">
         {buckets.map((bucket, idx) => {
           const val = values[idx];
-          const height = maxVal > 0n ? Math.max(val > 0n ? 8 : 2, Number((val * BigInt(maxBarH)) / maxVal)) : 2;
-          const x = padX + idx * (barW + gap);
-          const y = baseLineY - height;
+          const height =
+            maxVal > 0n
+              ? Math.max(val > 0n ? 14 : 6, Number((val * BigInt(maxBarH)) / maxVal))
+              : 6;
+          const colors = statusBarPalette(bucket.status);
           return (
-            <g key={bucket.status}>
-              <text
-                x={x + barW / 2}
-                y={y - 8}
-                textAnchor="middle"
-                fontSize="12"
-                fontWeight="600"
-                fill="var(--web-ink)"
-              >
+            <div
+              key={bucket.status}
+              className="web-bar3d-wrap"
+              tabIndex={0}
+              title={`${STATUS_LABEL[bucket.status] ?? bucket.status}: ${formatRupiah(val)} (${bucket.count} tagihan)`}
+            >
+              <span className="text-xs font-semibold tabular-nums">
                 {formatRupiahCompact(val)}
-              </text>
-              <rect
-                x={x}
-                y={y}
-                width={barW}
-                height={height}
-                rx="8"
-                fill={statusColor(bucket.status)}
-              />
-              <text
-                x={x + barW / 2}
-                y={baseLineY + 20}
-                textAnchor="middle"
-                fontSize="12"
-                fill="var(--web-muted)"
+              </span>
+              <div
+                className="web-bar3d-col"
+                style={
+                  {
+                    height: `${height}px`,
+                    '--bar-c': colors.front,
+                    '--bar-dark': colors.side,
+                    '--bar-light': colors.top,
+                  } as React.CSSProperties
+                }
               >
+                <div className="web-bar3d-front" />
+                <div className="web-bar3d-side" />
+                <div className="web-bar3d-top" />
+              </div>
+              <span className="text-xs" style={{ color: 'var(--web-muted)' }}>
                 {shortStatusLabel(bucket.status)}
-              </text>
-            </g>
+              </span>
+            </div>
           );
         })}
-      </svg>
+      </div>
     </div>
   );
 }
 
 function PlatformDonut({ devices }: { devices: Record<string, number> }) {
+  const [spinning, setSpinning] = useState(false);
   const segments = [
-    { key: 'android', label: 'Android', count: devices.android ?? 0, color: 'var(--web-accent)' },
-    { key: 'ios_web', label: 'iOS Web', count: devices.ios_web ?? 0, color: 'var(--web-ok)' },
-    { key: 'web', label: 'Web', count: devices.web ?? 0, color: 'var(--web-warn)' },
+    { key: 'android', label: 'Android', count: devices.android ?? 0, color: '#1456d9' },
+    { key: 'ios_web', label: 'iOS Web', count: devices.ios_web ?? 0, color: '#0b7a50' },
+    { key: 'web', label: 'Web', count: devices.web ?? 0, color: '#d97706' },
   ];
   const total = segments.reduce((sum, s) => sum + s.count, 0);
-  const r = 52;
-  const circ = 2 * Math.PI * r;
-  let offset = 0;
+
+  let gradient = 'var(--web-surface-alt)';
+  if (total > 0) {
+    let cursor = 0;
+    const stops = segments
+      .filter((s) => s.count > 0)
+      .map((s) => {
+        const start = cursor;
+        cursor += (s.count / total) * 360;
+        return `${s.color} ${start.toFixed(1)}deg ${cursor.toFixed(1)}deg`;
+      });
+    gradient = `conic-gradient(${stops.join(', ')})`;
+  }
 
   return (
     <div className="flex flex-wrap items-center gap-6">
-      <svg viewBox="0 0 140 140" className="h-36 w-36 shrink-0" role="img" aria-label="Sebaran token perangkat push">
-        <circle cx="70" cy="70" r={r} fill="none" stroke="var(--web-surface-alt)" strokeWidth="18" />
-        {total > 0 &&
-          segments.map((seg) => {
-            if (seg.count <= 0) return null;
-            const len = (seg.count / total) * circ;
-            const node = (
-              <circle
-                key={seg.key}
-                cx="70"
-                cy="70"
-                r={r}
-                fill="none"
-                stroke={seg.color}
-                strokeWidth="18"
-                strokeDasharray={`${len} ${circ - len}`}
-                strokeDashoffset={-offset}
-                transform="rotate(-90 70 70)"
-              />
-            );
-            offset += len;
-            return node;
-          })}
-        <text x="70" y="67" textAnchor="middle" fontSize="22" fontWeight="600" fill="var(--web-ink)">
-          {total}
-        </text>
-        <text x="70" y="85" textAnchor="middle" fontSize="12" fill="var(--web-muted)">
-          token
-        </text>
-      </svg>
+      <div className="web-ring3d-scene shrink-0">
+        <button
+          type="button"
+          onClick={() => setSpinning((prev) => !prev)}
+          aria-pressed={spinning}
+          aria-label={spinning ? 'Hentikan putaran ring perangkat 3D' : 'Putar ring perangkat 3D'}
+          className={`web-ring3d-wrap ${spinning ? 'web-ring3d-spinning' : ''}`}
+        >
+          <span className="web-ring3d-slice web-ring3d-base" style={{ background: gradient }} />
+          <span className="web-ring3d-slice web-ring3d-mid2" style={{ background: gradient }} />
+          <span className="web-ring3d-slice web-ring3d-mid1" style={{ background: gradient }} />
+          <span className="web-ring3d-slice web-ring3d-cap" style={{ background: gradient }} />
+          <span className="web-ring3d-label">
+            <span className="text-xl font-semibold tabular-nums" style={{ color: 'var(--web-ink)' }}>
+              {total}
+            </span>
+            <span className="text-xs" style={{ color: 'var(--web-muted)' }}>
+              token
+            </span>
+          </span>
+        </button>
+      </div>
 
-      <dl className="min-w-[160px] flex-1 space-y-2.5 text-sm tabular-nums">
-        {segments.map((seg) => (
-          <div key={seg.key} className="flex items-center justify-between gap-3">
-            <dt className="flex items-center gap-2">
-              <span
-                className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
-                style={{ backgroundColor: seg.color }}
-              />
-              <span>{seg.label}</span>
-            </dt>
-            <dd className="font-medium">
-              {seg.count}{' '}
-              <span className="text-xs font-normal" style={{ color: 'var(--web-muted)' }}>
-                ({calcPercent(seg.count, total)}%)
-              </span>
-            </dd>
-          </div>
-        ))}
-      </dl>
+      <div className="min-w-[160px] flex-1 space-y-3">
+        <dl className="space-y-2.5 text-sm tabular-nums">
+          {segments.map((seg) => (
+            <div key={seg.key} className="flex items-center justify-between gap-3">
+              <dt className="flex items-center gap-2">
+                <span
+                  className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
+                  style={{ backgroundColor: seg.color }}
+                />
+                <span>{seg.label}</span>
+              </dt>
+              <dd className="font-medium">
+                {seg.count}{' '}
+                <span className="text-xs font-normal" style={{ color: 'var(--web-muted)' }}>
+                  ({calcPercent(seg.count, total)}%)
+                </span>
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <button
+          type="button"
+          onClick={() => setSpinning((prev) => !prev)}
+          className="web-btn min-h-9 px-3 text-xs font-medium"
+        >
+          {spinning ? 'Hentikan putaran' : 'Putar ring 3D'}
+        </button>
+      </div>
     </div>
   );
 }

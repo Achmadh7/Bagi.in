@@ -345,7 +345,160 @@ tfoot .web-sticky-col {
   background-color: var(--web-surface-alt);
 }
 
+/* 03: 3D extruded status bars */
+.web-bar3d-scene {
+  perspective: 900px;
+}
+
+.web-bar3d-grid {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-around;
+  gap: 16px;
+  min-width: 380px;
+  height: 196px;
+  padding: 20px 8px 4px;
+  transform-style: preserve-3d;
+  transform: rotateX(10deg);
+}
+
+.web-bar3d-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  transform-style: preserve-3d;
+}
+
+.web-bar3d-col {
+  position: relative;
+  width: 44px;
+  transform-style: preserve-3d;
+  transform: rotateY(-22deg);
+  transition: transform 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.web-bar3d-wrap:hover .web-bar3d-col,
+.web-bar3d-wrap:focus-within .web-bar3d-col {
+  transform: rotateY(-12deg) translateY(-10px);
+}
+
+.web-bar3d-front {
+  position: relative;
+  width: 44px;
+  height: 100%;
+  border-radius: 3px 3px 0 0;
+  background: var(--bar-c);
+}
+
+.web-bar3d-side {
+  position: absolute;
+  top: 0;
+  left: 44px;
+  width: 14px;
+  height: 100%;
+  background: var(--bar-dark);
+  transform-origin: left center;
+  transform: rotateY(90deg);
+}
+
+.web-bar3d-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 44px;
+  height: 14px;
+  background: var(--bar-light);
+  transform-origin: top center;
+  transform: rotateX(90deg);
+}
+
+/* 05: 3D tilted extruded push token ring */
+.web-ring3d-scene {
+  perspective: 900px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 168px;
+}
+
+.web-ring3d-wrap {
+  position: relative;
+  width: 148px;
+  height: 148px;
+  transform-style: preserve-3d;
+  transform: rotateX(50deg) rotateZ(0deg);
+  transition: transform 360ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+
+.web-ring3d-slice {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  -webkit-mask: radial-gradient(circle, transparent 42px, #000 43px);
+  mask: radial-gradient(circle, transparent 42px, #000 43px);
+}
+
+.web-ring3d-cap {
+  transform: translateZ(14px);
+}
+
+.web-ring3d-mid1 {
+  transform: translateZ(9px);
+  filter: brightness(0.84);
+}
+
+.web-ring3d-mid2 {
+  transform: translateZ(4px);
+  filter: brightness(0.74);
+}
+
+.web-ring3d-base {
+  transform: translateZ(0);
+  filter: brightness(0.64);
+  box-shadow: 0 22px 30px rgba(14, 23, 38, 0.22);
+}
+
+.web-ring3d-label {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  transform: translateZ(20px) rotateX(-50deg);
+  pointer-events: none;
+}
+
+@keyframes web-ring-spin {
+  from {
+    transform: rotateX(50deg) rotateZ(0deg);
+  }
+  to {
+    transform: rotateX(50deg) rotateZ(360deg);
+  }
+}
+
+.web-ring3d-spinning {
+  animation: web-ring-spin 12s linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .web-bar3d-grid,
+  .web-bar3d-col,
+  .web-ring3d-wrap {
+    transform: none !important;
+  }
+  .web-ring3d-label {
+    transform: none !important;
+  }
+  .web-ring3d-spinning {
+    animation: none !important;
+  }
   *,
   *::before,
   *::after {

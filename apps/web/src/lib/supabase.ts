@@ -16,7 +16,8 @@ export function getSupabaseBrowser(): SupabaseClient {
       flowType: 'pkce',
       persistSession: true,
       autoRefreshToken: true,
-      detectSessionInUrl: true,
+      // Keep false so /auth/callback owns PKCE code exchange without a double-exchange race.
+      detectSessionInUrl: false,
     },
   });
   return client;
