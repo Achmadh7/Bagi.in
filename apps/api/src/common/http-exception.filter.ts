@@ -49,12 +49,25 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       message = exception.message;
       details = exception.details;
     } else {
+      const cause =
+        exception instanceof Error && 'cause' in exception
+          ? (exception as { cause?: unknown }).cause
+          : undefined;
+      const causeRecord =
+        cause && typeof cause === 'object' ? (cause as Record<string, unknown>) : undefined;
       logJson('error', 'unhandled_exception', {
         requestId,
         method: req.method,
         path: req.path,
         errorName: exception instanceof Error ? exception.name : typeof exception,
         errorMessage: exception instanceof Error ? exception.message : String(exception),
+        ...(causeRecord
+          ? {
+              causeCode: typeof causeRecord.code === 'string' ? causeRecord.code : undefined,
+              causeMessage:
+                typeof causeRecord.message === 'string' ? causeRecord.message : undefined,
+            }
+          : {}),
       });
     }
 

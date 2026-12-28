@@ -1,6 +1,6 @@
 'use client';
 
-import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { apiFetch, ApiError } from '@/lib/api';
 import { getSupabaseBrowser } from '@/lib/supabase';
@@ -25,6 +25,7 @@ export default function HomePage() {
   const [creating, setCreating] = useState(false);
   const [joinToken, setJoinToken] = useState('');
   const [joinStatus, setJoinStatus] = useState('');
+  const lastLoadedUserIdRef = useRef<string | null>(null);
 
   const loadGroups = useCallback(async (accessToken: string) => {
     setLoading(true);
@@ -50,6 +51,7 @@ export default function HomePage() {
           if (!active) return;
           const session = data.session;
           const accessToken = session?.access_token ?? null;
+          const userId = session?.user?.id ?? null;
           setToken(accessToken);
           setUserLabel(
             (session?.user?.user_metadata?.full_name as string | undefined) ??
@@ -57,7 +59,8 @@ export default function HomePage() {
               session?.user?.email ??
               '',
           );
-          if (accessToken) {
+          if (accessToken && userId && userId !== lastLoadedUserIdRef.current) {
+            lastLoadedUserIdRef.current = userId;
             await loadGroups(accessToken);
           }
         })
@@ -68,9 +71,10 @@ export default function HomePage() {
           if (active) setAuthChecked(true);
         });
 
-      const sub = supabase.auth.onAuthStateChange((_event, session) => {
+      const sub = supabase.auth.onAuthStateChange((event, session) => {
         if (!active) return;
         const accessToken = session?.access_token ?? null;
+        const userId = session?.user?.id ?? null;
         setToken(accessToken);
         setUserLabel(
           (session?.user?.user_metadata?.full_name as string | undefined) ??
@@ -78,11 +82,17 @@ export default function HomePage() {
             session?.user?.email ??
             '',
         );
-        if (accessToken) {
-          void loadGroups(accessToken);
-        } else {
+        if (!accessToken || !userId) {
+          lastLoadedUserIdRef.current = null;
           setGroups([]);
+          return;
         }
+        // Skip duplicate INITIAL_SESSION / background TOKEN_REFRESHED reloads for the same user.
+        if (event === 'TOKEN_REFRESHED' || userId === lastLoadedUserIdRef.current) {
+          return;
+        }
+        lastLoadedUserIdRef.current = userId;
+        void loadGroups(accessToken);
       });
       subscription = sub.data.subscription;
     } catch (err) {
@@ -137,6 +147,7 @@ export default function HomePage() {
 
   async function handleLogout() {
     await getSupabaseBrowser().auth.signOut();
+    lastLoadedUserIdRef.current = null;
     setToken(null);
     setGroups([]);
   }

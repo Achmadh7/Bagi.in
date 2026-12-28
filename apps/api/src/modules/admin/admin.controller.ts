@@ -42,65 +42,64 @@ export class AdminController {
   async getOverview(@CurrentUser() user: AuthUser) {
     assertAdminUser(user.id);
 
-    const [summaryRow] = await this.db.execute(sql`
-      SELECT
-        (SELECT COUNT(*)::int FROM profiles WHERE deleted_at IS NULL) AS registered_users,
-        (SELECT COUNT(*)::int FROM profiles WHERE deleted_at IS NOT NULL) AS deleted_users,
-        (SELECT COUNT(*)::int FROM groups WHERE archived_at IS NULL) AS groups_count,
-        (SELECT COUNT(*)::int FROM group_members WHERE user_id IS NULL) AS guest_members_count
-    `);
-
-    const platformRows = await this.db.execute(sql`
-      SELECT platform, COUNT(*)::int AS count
-      FROM device_tokens
-      GROUP BY platform
-    `);
-
-    const statusRows = await this.db.execute(sql`
-      SELECT
-        status,
-        COUNT(*)::int AS count,
-        COALESCE(SUM(grand_total_minor), 0)::text AS total_minor
-      FROM bills
-      WHERE deleted_at IS NULL
-      GROUP BY status
-    `);
-
-    const userRows = await this.db.execute(sql`
-      SELECT
-        p.id,
-        p.display_name,
-        p.email,
-        p.created_at,
-        COALESCE(gm.groups_count, 0)::int AS groups_count,
-        COALESCE(b.bills_created_count, 0)::int AS bills_created_count,
-        COALESCE(b.total_bill_minor, '0') AS total_bill_minor,
-        COALESCE(dt.platforms, ARRAY[]::text[]) AS device_platforms
-      FROM profiles p
-      LEFT JOIN (
-        SELECT user_id, COUNT(DISTINCT group_id)::int AS groups_count
-        FROM group_members
-        WHERE user_id IS NOT NULL AND left_at IS NULL
-        GROUP BY user_id
-      ) gm ON gm.user_id = p.id
-      LEFT JOIN (
+    const [[summaryRow], platformRows, statusRows, userRows] = await Promise.all([
+      this.db.execute(sql`
         SELECT
-          creator_id,
-          COUNT(*)::int AS bills_created_count,
-          COALESCE(SUM(CASE WHEN status <> 'cancelled' THEN grand_total_minor ELSE 0 END), 0)::text AS total_bill_minor
+          (SELECT COUNT(*)::int FROM profiles WHERE deleted_at IS NULL) AS registered_users,
+          (SELECT COUNT(*)::int FROM profiles WHERE deleted_at IS NOT NULL) AS deleted_users,
+          (SELECT COUNT(*)::int FROM groups WHERE archived_at IS NULL) AS groups_count,
+          (SELECT COUNT(*)::int FROM group_members WHERE user_id IS NULL) AS guest_members_count
+      `),
+      this.db.execute(sql`
+        SELECT platform, COUNT(*)::int AS count
+        FROM device_tokens
+        GROUP BY platform
+      `),
+      this.db.execute(sql`
+        SELECT
+          status,
+          COUNT(*)::int AS count,
+          COALESCE(SUM(grand_total_minor), 0)::text AS total_minor
         FROM bills
         WHERE deleted_at IS NULL
-        GROUP BY creator_id
-      ) b ON b.creator_id = p.id
-      LEFT JOIN (
-        SELECT user_id, ARRAY_AGG(DISTINCT platform ORDER BY platform) AS platforms
-        FROM device_tokens
-        GROUP BY user_id
-      ) dt ON dt.user_id = p.id
-      WHERE p.deleted_at IS NULL
-      ORDER BY p.created_at DESC
-      LIMIT ${USER_LIMIT}
-    `);
+        GROUP BY status
+      `),
+      this.db.execute(sql`
+        SELECT
+          p.id,
+          p.display_name,
+          p.email,
+          p.created_at,
+          COALESCE(gm.groups_count, 0)::int AS groups_count,
+          COALESCE(b.bills_created_count, 0)::int AS bills_created_count,
+          COALESCE(b.total_bill_minor, '0') AS total_bill_minor,
+          COALESCE(dt.platforms, ARRAY[]::text[]) AS device_platforms
+        FROM profiles p
+        LEFT JOIN (
+          SELECT user_id, COUNT(DISTINCT group_id)::int AS groups_count
+          FROM group_members
+          WHERE user_id IS NOT NULL AND left_at IS NULL
+          GROUP BY user_id
+        ) gm ON gm.user_id = p.id
+        LEFT JOIN (
+          SELECT
+            creator_id,
+            COUNT(*)::int AS bills_created_count,
+            COALESCE(SUM(CASE WHEN status <> 'cancelled' THEN grand_total_minor ELSE 0 END), 0)::text AS total_bill_minor
+          FROM bills
+          WHERE deleted_at IS NULL
+          GROUP BY creator_id
+        ) b ON b.creator_id = p.id
+        LEFT JOIN (
+          SELECT user_id, ARRAY_AGG(DISTINCT platform ORDER BY platform) AS platforms
+          FROM device_tokens
+          GROUP BY user_id
+        ) dt ON dt.user_id = p.id
+        WHERE p.deleted_at IS NULL
+        ORDER BY p.created_at DESC
+        LIMIT ${USER_LIMIT}
+      `),
+    ]);
 
     const statusMap = new Map<string, { count: number; totalMinor: string }>();
     for (const row of statusRows as unknown as Array<Record<string, unknown>>) {

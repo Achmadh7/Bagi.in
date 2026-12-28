@@ -100,6 +100,36 @@ export class SupabaseStorageService {
     return data.signedUrl;
   }
 
+  async createSignedReadUrls(
+    bucket: MediaBucket,
+    storagePaths: string[],
+  ): Promise<Map<string, string | null>> {
+    const result = new Map<string, string | null>();
+    const uniquePaths = Array.from(new Set(storagePaths.filter(Boolean)));
+    if (uniquePaths.length === 0) return result;
+    if (uniquePaths.length === 1) {
+      result.set(uniquePaths[0], await this.createSignedReadUrl(bucket, uniquePaths[0]));
+      return result;
+    }
+    const supabase = getSupabaseAdmin();
+    const { data, error } = await supabase.storage
+      .from(bucket)
+      .createSignedUrls(uniquePaths, SIGNED_READ_TTL_SEC);
+    if (error || !data) {
+      for (const path of uniquePaths) result.set(path, null);
+      return result;
+    }
+    for (const item of data) {
+      if (item.path) {
+        result.set(item.path, item.error || !item.signedUrl ? null : item.signedUrl);
+      }
+    }
+    for (const path of uniquePaths) {
+      if (!result.has(path)) result.set(path, null);
+    }
+    return result;
+  }
+
   async removeObjects(bucket: MediaBucket, paths: string[]): Promise<{ removed: string[]; failed: string[] }> {
     if (paths.length === 0) return { removed: [], failed: [] };
     const supabase = getSupabaseAdmin();

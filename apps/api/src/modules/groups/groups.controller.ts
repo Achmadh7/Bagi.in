@@ -199,17 +199,14 @@ export class GroupsController {
     @Query('category') category?: string,
   ) {
     await this.assertGroupMember(id, user.id);
-    const [group] = await this.db.select().from(groups).where(eq(groups.id, id)).limit(1);
-    if (!group) {
-      throw new NotFoundException({ code: 'GROUP_NOT_FOUND', message: 'Grup tidak ditemukan.' });
-    }
     const categoryFilter = category?.trim() || undefined;
     const billConditions = [eq(bills.groupId, id), isNull(bills.deletedAt)];
     if (categoryFilter) {
       billConditions.push(eq(bills.category, categoryFilter));
     }
 
-    const [members, groupBills] = await Promise.all([
+    const [[group], members, groupBills] = await Promise.all([
+      this.db.select().from(groups).where(eq(groups.id, id)).limit(1),
       this.db
         .select()
         .from(groupMembers)
@@ -234,6 +231,9 @@ export class GroupsController {
         .where(and(...billConditions))
         .orderBy(desc(bills.createdAt)),
     ]);
+    if (!group) {
+      throw new NotFoundException({ code: 'GROUP_NOT_FOUND', message: 'Grup tidak ditemukan.' });
+    }
 
     return {
       group,
@@ -363,16 +363,17 @@ export class GroupsController {
   async getGroupBalances(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     const actor = await this.assertGroupMember(id, user.id);
 
-    const members = await this.db
-      .select({ id: groupMembers.id, displayName: groupMembers.displayName })
-      .from(groupMembers)
-      .where(and(eq(groupMembers.groupId, id), isNull(groupMembers.leftAt)));
-
     // Only published bills affect net group balances (draft, claiming, settled, cancelled ignored).
-    const activeBills = await this.db
-      .select({ id: bills.id, payerMemberId: bills.payerMemberId })
-      .from(bills)
-      .where(and(eq(bills.groupId, id), eq(bills.status, 'published'), isNull(bills.deletedAt)));
+    const [members, activeBills] = await Promise.all([
+      this.db
+        .select({ id: groupMembers.id, displayName: groupMembers.displayName })
+        .from(groupMembers)
+        .where(and(eq(groupMembers.groupId, id), isNull(groupMembers.leftAt))),
+      this.db
+        .select({ id: bills.id, payerMemberId: bills.payerMemberId })
+        .from(bills)
+        .where(and(eq(bills.groupId, id), eq(bills.status, 'published'), isNull(bills.deletedAt))),
+    ]);
 
     const netMap = new Map<string, bigint>();
     const directPairMap = new Map<string, bigint>();
@@ -568,16 +569,12 @@ export class GroupsController {
   ) {
     await this.assertGroupMember(id, user.id);
 
-    const [group] = await this.db
-      .select({ id: groups.id, name: groups.name })
-      .from(groups)
-      .where(eq(groups.id, id))
-      .limit(1);
-    if (!group) {
-      throw new NotFoundException({ code: 'GROUP_NOT_FOUND', message: 'Grup tidak ditemukan.' });
-    }
-
-    const [members, groupBills] = await Promise.all([
+    const [[group], members, groupBills] = await Promise.all([
+      this.db
+        .select({ id: groups.id, name: groups.name })
+        .from(groups)
+        .where(eq(groups.id, id))
+        .limit(1),
       this.db
         .select({ id: groupMembers.id, displayName: groupMembers.displayName })
         .from(groupMembers)
@@ -588,6 +585,9 @@ export class GroupsController {
         .where(and(eq(bills.groupId, id), isNull(bills.deletedAt)))
         .orderBy(desc(bills.billDate), desc(bills.createdAt)),
     ]);
+    if (!group) {
+      throw new NotFoundException({ code: 'GROUP_NOT_FOUND', message: 'Grup tidak ditemukan.' });
+    }
 
     const memberName = new Map(members.map((m) => [m.id, m.displayName]));
     const sharesByBill = new Map<

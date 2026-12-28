@@ -33,4 +33,9 @@ describe('SupabaseStorageService guards', () => {
       storage.assertOwnedPath('payment-proofs', '/bills/other/x.png', 'bills/b1'),
     ).toThrow(/tidak diizinkan/);
   });
+
+  it('returns empty map for empty batch signed URL requests', async () => {
+    const map = await storage.createSignedReadUrls('qris-codes', []);
+    expect(map.size).toBe(0);
+  });
 });

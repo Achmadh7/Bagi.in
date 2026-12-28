@@ -144,20 +144,20 @@ export class ProfileController {
 
   @Get()
   async getMe(@CurrentUser() user: AuthUser) {
-    const profile = await this.ensureProfile(user);
-    const methods = await this.db
-      .select()
-      .from(paymentMethods)
-      .where(eq(paymentMethods.userId, user.id));
+    const [profile, methods] = await Promise.all([
+      this.ensureProfile(user),
+      this.db.select().from(paymentMethods).where(eq(paymentMethods.userId, user.id)),
+    ]);
 
-    const methodsWithUrls = await Promise.all(
-      methods.map(async (m) => ({
-        ...m,
-        qrisUrl: m.qrisStoragePath
-          ? await this.storage.createSignedReadUrl('qris-codes', m.qrisStoragePath)
-          : null,
-      })),
-    );
+    const qrisPaths = methods
+      .map((m) => m.qrisStoragePath)
+      .filter((p): p is string => Boolean(p));
+    const qrisUrlMap = await this.storage.createSignedReadUrls('qris-codes', qrisPaths);
+
+    const methodsWithUrls = methods.map((m) => ({
+      ...m,
+      qrisUrl: m.qrisStoragePath ? (qrisUrlMap.get(m.qrisStoragePath) ?? null) : null,
+    }));
 
     return { profile, paymentMethods: methodsWithUrls };
   }

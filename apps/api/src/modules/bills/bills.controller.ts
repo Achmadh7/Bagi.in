@@ -66,24 +66,28 @@ export class BillsController {
     if (!bill) {
       throw new NotFoundException({ code: 'BILL_NOT_FOUND', message: 'Bill tidak ditemukan.' });
     }
-    const [member] = await this.db
-      .select()
-      .from(groupMembers)
-      .where(
-        and(
-          eq(groupMembers.groupId, bill.groupId),
-          eq(groupMembers.userId, userId),
-          isNull(groupMembers.leftAt),
-        ),
-      )
-      .limit(1);
+    const [memberRows, groupRows] = await Promise.all([
+      this.db
+        .select()
+        .from(groupMembers)
+        .where(
+          and(
+            eq(groupMembers.groupId, bill.groupId),
+            eq(groupMembers.userId, userId),
+            isNull(groupMembers.leftAt),
+          ),
+        )
+        .limit(1),
+      this.db.select().from(groups).where(eq(groups.id, bill.groupId)).limit(1),
+    ]);
+    const member = memberRows[0];
     if (!member) {
       throw new ForbiddenException({
         code: 'BILL_ACCESS_DENIED',
         message: 'Anda tidak memiliki akses ke bill ini.',
       });
     }
-    const [group] = await this.db.select().from(groups).where(eq(groups.id, bill.groupId)).limit(1);
+    const group = groupRows[0];
     const isOwnerOrCreator = bill.creatorId === userId || group?.ownerId === userId;
     const isPayer = bill.payerMemberId === member.id;
     return { bill, member, isOwnerOrCreator, isPayer };
@@ -367,49 +371,50 @@ export class BillsController {
     ]);
 
     const itemIds = items.map((i) => i.id);
-    const assignments =
+    const proofPaths = shares
+      .map((s) => s.proofStoragePath)
+      .filter((p): p is string => Boolean(p));
+
+    const [assignments, receiptUrl, proofUrlMap, payerPaymentMethods] = await Promise.all([
       itemIds.length > 0
-        ? await this.db
+        ? this.db
             .select()
             .from(billItemAssignments)
             .where(inArray(billItemAssignments.billItemId, itemIds))
-        : [];
+        : Promise.resolve([]),
+      bill.receiptStoragePath
+        ? this.storage.createSignedReadUrl('receipts', bill.receiptStoragePath)
+        : Promise.resolve(null),
+      this.storage.createSignedReadUrls('payment-proofs', proofPaths),
+      bill.status === 'published' && payerMember[0]?.userId
+        ? this.db
+            .select()
+            .from(paymentMethods)
+            .where(eq(paymentMethods.userId, payerMember[0].userId))
+            .then(async (methods) => {
+              const qrisPaths = methods
+                .map((m) => m.qrisStoragePath)
+                .filter((p): p is string => Boolean(p));
+              const qrisUrlMap = await this.storage.createSignedReadUrls('qris-codes', qrisPaths);
+              return methods.map((m) => ({
+                id: m.id,
+                type: m.type,
+                providerName: m.providerName,
+                accountNumber: m.accountNumber,
+                accountHolder: m.accountHolder,
+                isDefault: m.isDefault,
+                qrisUrl: m.qrisStoragePath ? (qrisUrlMap.get(m.qrisStoragePath) ?? null) : null,
+              }));
+            })
+        : Promise.resolve([] as Record<string, unknown>[]),
+    ]);
 
-    const receiptUrl = bill.receiptStoragePath
-      ? await this.storage.createSignedReadUrl('receipts', bill.receiptStoragePath)
-      : null;
-
-    const sharesWithUrls = await Promise.all(
-      shares.map(async (s) => ({
-        ...s,
-        amountMinor: s.amountMinor.toString(10),
-        proofUrl: s.proofStoragePath
-          ? await this.storage.createSignedReadUrl('payment-proofs', s.proofStoragePath)
-          : null,
-        proofExpired: Boolean(s.proofDeletedAt),
-      })),
-    );
-
-    let payerPaymentMethods: Record<string, unknown>[] = [];
-    if (bill.status === 'published' && payerMember[0]?.userId) {
-      const methods = await this.db
-        .select()
-        .from(paymentMethods)
-        .where(eq(paymentMethods.userId, payerMember[0].userId));
-      payerPaymentMethods = await Promise.all(
-        methods.map(async (m) => ({
-          id: m.id,
-          type: m.type,
-          providerName: m.providerName,
-          accountNumber: m.accountNumber,
-          accountHolder: m.accountHolder,
-          isDefault: m.isDefault,
-          qrisUrl: m.qrisStoragePath
-            ? await this.storage.createSignedReadUrl('qris-codes', m.qrisStoragePath)
-            : null,
-        })),
-      );
-    }
+    const sharesWithUrls = shares.map((s) => ({
+      ...s,
+      amountMinor: s.amountMinor.toString(10),
+      proofUrl: s.proofStoragePath ? (proofUrlMap.get(s.proofStoragePath) ?? null) : null,
+      proofExpired: Boolean(s.proofDeletedAt),
+    }));
 
     let estimate = null;
     if (bill.status === 'claiming' && bill.splitMode === 'itemized' && items.length > 0) {

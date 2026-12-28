@@ -34,12 +34,21 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
     headers['Idempotency-Key'] = options.idempotencyKey;
   }
 
-  const res = await fetch(`${getApiBaseUrl()}${path}`, {
-    method: options.method ?? 'GET',
-    headers,
-    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-    cache: options.cache ?? 'no-store',
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${getApiBaseUrl()}${path}`, {
+      method: options.method ?? 'GET',
+      headers,
+      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      cache: options.cache ?? 'no-store',
+      signal: AbortSignal.timeout(15_000),
+    });
+  } catch (err) {
+    if (err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError')) {
+      throw new ApiError(504, 'REQUEST_TIMEOUT', 'Server terlalu lama merespons. Coba muat ulang.');
+    }
+    throw err;
+  }
 
   const text = await res.text();
   const data = text ? JSON.parse(text) : {};

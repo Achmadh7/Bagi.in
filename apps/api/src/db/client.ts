@@ -14,12 +14,17 @@ export function getDb(databaseUrl?: string): Database {
     throw new Error('DATABASE_URL environment variable is required');
   }
   const isProd = process.env.NODE_ENV === 'production';
-  // prepare: false is required for Supabase Supavisor Transaction Mode (port 6543).
+  // prepare: false and fetch_types: false avoid startup/prepared-statement issues on Supavisor (:6543).
+  // Use max: 5 on Fluid Compute so concurrent requests do not deadlock behind one socket.
   cachedClient = postgres(url, {
     prepare: false,
-    max: isProd ? 1 : 5,
-    idle_timeout: 5,
+    fetch_types: false,
+    ssl: isProd ? 'require' : undefined,
+    max: 5,
+    idle_timeout: 20,
     connect_timeout: 10,
+    max_lifetime: 60 * 5,
+    keep_alive: 30,
   });
   cachedDb = drizzle(cachedClient, { schema });
   return cachedDb;

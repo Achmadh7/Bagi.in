@@ -173,9 +173,9 @@ export class PublicShareController {
         .limit(1),
     ]);
 
-    const assignments =
+    const [assignments, receiptUrl, payerPaymentMethods] = await Promise.all([
       items.length > 0
-        ? await this.db
+        ? this.db
             .select()
             .from(billItemAssignments)
             .where(
@@ -184,33 +184,33 @@ export class PublicShareController {
                 items.map((i) => i.id),
               ),
             )
-        : [];
-
-    const receiptUrl = bill.receiptStoragePath
-      ? await this.storage.createSignedReadUrl('receipts', bill.receiptStoragePath)
-      : null;
-
-    // Account numbers and QRIS codes are exposed ONLY while bill status is 'published'.
-    let payerPaymentMethods: Record<string, unknown>[] = [];
-    if (bill.status === 'published' && payerMember[0]?.userId) {
-      const methods = await this.db
-        .select()
-        .from(paymentMethods)
-        .where(eq(paymentMethods.userId, payerMember[0].userId));
-      payerPaymentMethods = await Promise.all(
-        methods.map(async (m) => ({
-          id: m.id,
-          type: m.type,
-          providerName: m.providerName,
-          accountNumber: m.accountNumber,
-          accountHolder: m.accountHolder,
-          isDefault: m.isDefault,
-          qrisUrl: m.qrisStoragePath
-            ? await this.storage.createSignedReadUrl('qris-codes', m.qrisStoragePath)
-            : null,
-        })),
-      );
-    }
+        : Promise.resolve([]),
+      bill.receiptStoragePath
+        ? this.storage.createSignedReadUrl('receipts', bill.receiptStoragePath)
+        : Promise.resolve(null),
+      // Account numbers and QRIS codes are exposed ONLY while bill status is 'published'.
+      bill.status === 'published' && payerMember[0]?.userId
+        ? this.db
+            .select()
+            .from(paymentMethods)
+            .where(eq(paymentMethods.userId, payerMember[0].userId))
+            .then(async (methods) => {
+              const qrisPaths = methods
+                .map((m) => m.qrisStoragePath)
+                .filter((p): p is string => Boolean(p));
+              const qrisUrlMap = await this.storage.createSignedReadUrls('qris-codes', qrisPaths);
+              return methods.map((m) => ({
+                id: m.id,
+                type: m.type,
+                providerName: m.providerName,
+                accountNumber: m.accountNumber,
+                accountHolder: m.accountHolder,
+                isDefault: m.isDefault,
+                qrisUrl: m.qrisStoragePath ? (qrisUrlMap.get(m.qrisStoragePath) ?? null) : null,
+              }));
+            })
+        : Promise.resolve([] as Record<string, unknown>[]),
+    ]);
 
     let estimate = null;
     if (bill.status === 'claiming' && bill.splitMode === 'itemized' && items.length > 0) {
