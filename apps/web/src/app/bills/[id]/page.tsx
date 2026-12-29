@@ -15,6 +15,7 @@ import {
 } from '@/lib/format';
 import { getAccessToken } from '@/lib/supabase';
 import type { BillItemView, MemberItem, PayerPaymentMethod, ShareView } from '@/lib/types';
+import { AppBottomNav } from '@/components/AppBottomNav';
 import { ReceiptZoomViewer } from '@/components/ReceiptZoomViewer';
 
 interface BillDetailResponse {
@@ -250,7 +251,7 @@ function BillDetailContent() {
     data?.bill.status !== 'cancelled';
 
   return (
-    <div className="mx-auto min-h-dvh max-w-2xl px-4 py-6">
+    <div className="coui-has-bottom-nav mx-auto min-h-dvh max-w-2xl px-4 py-6">
       <header className="mb-5 flex items-center justify-between">
         <Link
           href={data ? `/groups/${data.bill.groupId}` : '/'}
@@ -720,6 +721,7 @@ function BillDetailContent() {
           </>
         )}
       </main>
+      <AppBottomNav groupId={data?.bill.groupId} />
     </div>
   );
 }

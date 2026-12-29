@@ -12,6 +12,7 @@ import {
   STATUS_LABEL,
 } from '@/lib/format';
 import { getAccessToken } from '@/lib/supabase';
+import { AppBottomNav } from '@/components/AppBottomNav';
 import type { MemberItem } from '@/lib/types';
 
 interface GroupDetail {
@@ -208,7 +209,7 @@ export default function GroupDetailPage() {
     }) ?? [];
 
   return (
-    <div className="mx-auto min-h-dvh max-w-2xl px-4 py-6">
+    <div className="coui-has-bottom-nav mx-auto min-h-dvh max-w-2xl px-4 py-6">
       <header className="mb-5 flex flex-wrap items-center justify-between gap-2">
         <Link
           href="/"
@@ -547,6 +548,7 @@ export default function GroupDetailPage() {
           </>
         )}
       </main>
+      <AppBottomNav groupId={groupId} />
     </div>
   );
 }

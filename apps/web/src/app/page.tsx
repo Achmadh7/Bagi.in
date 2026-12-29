@@ -4,6 +4,7 @@ import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { apiFetch, ApiError } from '@/lib/api';
 import { getSupabaseBrowser } from '@/lib/supabase';
+import { AppBottomNav } from '@/components/AppBottomNav';
 import { IosHints } from '@/components/IosHints';
 
 interface GroupSummary {
@@ -153,7 +154,7 @@ export default function HomePage() {
   }
 
   return (
-    <div className="mx-auto min-h-dvh max-w-2xl px-4 py-6">
+    <div className={`mx-auto min-h-dvh max-w-2xl px-4 py-6 ${token ? 'coui-has-bottom-nav' : ''}`}>
       <header className="mb-6 flex items-center justify-between gap-3">
         <div>
           <span
@@ -170,21 +171,13 @@ export default function HomePage() {
         </div>
         <nav aria-label="Navigasi utama" className="flex items-center gap-2">
           {token ? (
-            <>
-              <Link
-                href="/profile"
-                className="coui-btn-secondary flex min-h-11 items-center px-3.5 text-sm font-medium"
-              >
-                Profil
-              </Link>
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="coui-btn-secondary min-h-11 px-3.5 text-sm font-medium"
-              >
-                Keluar
-              </button>
-            </>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="coui-btn-secondary min-h-11 px-3.5 text-sm font-medium"
+            >
+              Keluar
+            </button>
           ) : (
             <Link
               href="/login"
@@ -231,19 +224,13 @@ export default function HomePage() {
           </section>
         ) : (
           <div className="space-y-5">
-            <section className="flex flex-wrap items-center justify-between gap-3">
+            <section>
               <div>
                 <h1 className="text-2xl font-bold tracking-tight">Grup Pengeluaran</h1>
                 <p className="text-sm" style={{ color: 'var(--coui-label-secondary)' }}>
                   Pilih grup untuk melihat atau membuat tagihan.
                 </p>
               </div>
-              <Link
-                href="/bills/new"
-                className="coui-btn-primary flex min-h-11 items-center px-4 text-sm font-semibold"
-              >
-                + Buat Bill
-              </Link>
             </section>
 
             {error && (
@@ -353,6 +340,7 @@ export default function HomePage() {
           </div>
         )}
       </main>
+      {token && <AppBottomNav />}
     </div>
   );
 }

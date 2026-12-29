@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { apiFetch, uploadBlobToSignedUrl } from '@/lib/api';
 import { compressReceiptImage } from '@/lib/image-compress';
 import { getAccessToken, getSupabaseBrowser } from '@/lib/supabase';
+import { AppBottomNav } from '@/components/AppBottomNav';
 import type { PayerPaymentMethod } from '@/lib/types';
 
 interface MeResponse {
@@ -150,7 +151,7 @@ export default function ProfilePage() {
   }
 
   return (
-    <div className="mx-auto min-h-dvh max-w-2xl px-4 py-6">
+    <div className="coui-has-bottom-nav mx-auto min-h-dvh max-w-2xl px-4 py-6">
       <header className="mb-6 flex items-center justify-between">
         <Link
           href="/"
@@ -384,6 +385,7 @@ export default function ProfilePage() {
           </>
         )}
       </main>
+      <AppBottomNav />
     </div>
   );
 }

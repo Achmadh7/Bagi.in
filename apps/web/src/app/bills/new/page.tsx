@@ -8,6 +8,7 @@ import { BILL_CATEGORIES, CATEGORY_LABEL, formatRupiah, parseRupiahInput } from 
 import { compressReceiptImage } from '@/lib/image-compress';
 import { getAccessToken } from '@/lib/supabase';
 import type { MemberItem } from '@/lib/types';
+import { AppBottomNav } from '@/components/AppBottomNav';
 import { ReceiptZoomViewer } from '@/components/ReceiptZoomViewer';
 
 type SplitMode = 'itemized' | 'equal' | 'exact' | 'percentage';
@@ -278,7 +279,7 @@ function NewBillContent() {
   }
 
   return (
-    <div className="mx-auto min-h-dvh max-w-4xl px-4 py-6">
+    <div className="coui-has-bottom-nav mx-auto min-h-dvh max-w-4xl px-4 py-6">
       <header className="mb-5 flex items-center justify-between">
         <Link
           href="/"
@@ -843,6 +844,7 @@ function NewBillContent() {
           </button>
         </form>
       </div>
+      <AppBottomNav groupId={groupId || undefined} />
     </div>
   );
 }
