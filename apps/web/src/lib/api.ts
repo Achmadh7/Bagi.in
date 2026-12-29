@@ -22,7 +22,15 @@ interface FetchOptions {
   cache?: RequestCache;
 }
 
-export async function apiFetch<T>(path: string, options: FetchOptions = {}): Promise<T> {
+const RETRYABLE_STATUSES = new Set([502, 503, 504]);
+const inFlightGets = new Map<string, Promise<unknown>>();
+
+function isTransientNetworkError(err: unknown): boolean {
+  if (err instanceof ApiError) return RETRYABLE_STATUSES.has(err.status);
+  return err instanceof TypeError;
+}
+
+async function performFetch<T>(url: string, method: string, options: FetchOptions): Promise<T> {
   const headers: Record<string, string> = {};
   if (options.body !== undefined) {
     headers['Content-Type'] = 'application/json';
@@ -36,8 +44,8 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
 
   let res: Response;
   try {
-    res = await fetch(`${getApiBaseUrl()}${path}`, {
-      method: options.method ?? 'GET',
+    res = await fetch(url, {
+      method,
       headers,
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
       cache: options.cache ?? 'no-store',
@@ -64,6 +72,37 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
   }
 
   return data as T;
+}
+
+export async function apiFetch<T>(path: string, options: FetchOptions = {}): Promise<T> {
+  const method = options.method ?? 'GET';
+  const url = `${getApiBaseUrl()}${path}`;
+
+  if (method !== 'GET') {
+    return performFetch<T>(url, method, options);
+  }
+
+  const dedupeKey = `${url}::${options.token ? options.token.slice(-16) : 'anon'}`;
+  const existing = inFlightGets.get(dedupeKey);
+  if (existing) {
+    return existing as Promise<T>;
+  }
+
+  // Deduplicate simultaneous GET calls and retry once on flaky mobile network/5xx gateway errors.
+  const requestPromise = (async () => {
+    try {
+      return await performFetch<T>(url, method, options);
+    } catch (err) {
+      if (!isTransientNetworkError(err)) throw err;
+      await new Promise((resolve) => setTimeout(resolve, 350));
+      return performFetch<T>(url, method, options);
+    }
+  })().finally(() => {
+    inFlightGets.delete(dedupeKey);
+  });
+
+  inFlightGets.set(dedupeKey, requestPromise);
+  return requestPromise;
 }
 
 export async function uploadBlobToSignedUrl(

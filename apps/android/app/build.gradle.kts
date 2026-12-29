@@ -57,6 +57,9 @@ dependencies {
     implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
     implementation("com.google.firebase:firebase-messaging")
 
+    // On-device receipt OCR (free, works offline, no external API key)
+    implementation("com.google.mlkit:text-recognition:16.0.1")
+
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.1")

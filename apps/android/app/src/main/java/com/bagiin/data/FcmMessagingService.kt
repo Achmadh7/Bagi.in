@@ -47,13 +47,14 @@ class FcmMessagingService : FirebaseMessagingService() {
         billId: String?,
         tag: String,
     ) {
+        val notificationId = (System.currentTimeMillis() and 0x7fffffff).toInt()
         val intent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             if (billId != null) putExtra("billId", billId)
         }
         val pendingIntent = PendingIntent.getActivity(
             this,
-            tag.hashCode(),
+            notificationId,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
@@ -67,11 +68,13 @@ class FcmMessagingService : FirebaseMessagingService() {
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setVibrate(longArrayOf(0, 200, 100, 200))
+            .setOnlyAlertOnce(false)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             .build()
 
         val manager = getSystemService(NotificationManager::class.java)
-        manager?.notify(tag, tag.hashCode(), notification)
+        manager?.notify(tag, notificationId, notification)
     }
 }

@@ -30,6 +30,8 @@ export default function ProfilePage() {
   const [accountHolder, setAccountHolder] = useState('');
   const [qrisFile, setQrisFile] = useState<File | null>(null);
   const [savingMethod, setSavingMethod] = useState(false);
+  const [confirmMode, setConfirmMode] = useState<'none' | 'data' | 'account'>('none');
+  const [busyAction, setBusyAction] = useState<'none' | 'logout' | 'data' | 'account'>('none');
 
   const loadMe = useCallback(async (accessToken: string) => {
     setLoading(true);
@@ -135,18 +137,72 @@ export default function ProfilePage() {
     }
   }
 
+  useEffect(() => {
+    if (confirmMode === 'none') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && busyAction === 'none') setConfirmMode('none');
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [confirmMode, busyAction]);
+
+  async function handleLogout() {
+    setBusyAction('logout');
+    setError('');
+    try {
+      await getSupabaseBrowser().auth.signOut();
+      router.replace('/');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal keluar dari akun.');
+      setBusyAction('none');
+    }
+  }
+
+  async function handleDeleteAllData() {
+    if (!token) return;
+    setBusyAction('data');
+    setError('');
+    setFeedback('');
+    try {
+      const res = await apiFetch<{
+        deletedPaymentMethods: number;
+        deletedDeviceTokens: number;
+        deletedDraftBills: number;
+        deletedSoloGroups: number;
+        deletedSoloBills: number;
+        keptSharedGroups: number;
+      }>('/me/data', { method: 'DELETE', token });
+      setConfirmMode('none');
+      const parts = [
+        `${res.deletedSoloGroups} grup pribadi`,
+        `${res.deletedSoloBills + res.deletedDraftBills} tagihan/draf`,
+        `${res.deletedPaymentMethods} rekening/QRIS`,
+        `${res.deletedDeviceTokens} token perangkat`,
+      ];
+      const keptNote =
+        res.keptSharedGroups > 0
+          ? ` ${res.keptSharedGroups} grup bersama dengan anggota lain tetap dipertahankan agar perhitungan tidak rusak.`
+          : '';
+      setFeedback(`Data berhasil dihapus (${parts.join(', ')}).${keptNote}`);
+      await loadMe(token);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menghapus semua data.');
+    } finally {
+      setBusyAction('none');
+    }
+  }
+
   async function handleDeleteAccount() {
     if (!token) return;
-    const confirmed = window.confirm(
-      'Hapus akun Anda? Data profil dan info rekening akan dianonimkan/dihapus. Riwayat nominal tagihan bersama tetap utuh.',
-    );
-    if (!confirmed) return;
+    setBusyAction('account');
+    setError('');
     try {
       await apiFetch('/me', { method: 'DELETE', token });
       await getSupabaseBrowser().auth.signOut();
       router.replace('/');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal menghapus akun.');
+      setBusyAction('none');
     }
   }
 
@@ -367,20 +423,114 @@ export default function ProfilePage() {
               </form>
             </section>
 
-            <section className="coui-alert-error p-4">
-              <h2 className="text-sm font-semibold">Hapus Akun</h2>
-              <p className="mt-1 text-xs">
-                Menghapus data pribadi dan info rekening Anda secara permanen. Riwayat nominal pada
-                tagihan bersama tetap dijaga agar perhitungan teman tidak rusak.
+            <section className="coui-card space-y-3 p-4">
+              <h2 className="text-sm font-semibold">Sesi Akun</h2>
+              <p className="text-xs" style={{ color: 'var(--coui-label-secondary)' }}>
+                Keluar dari perangkat ini. Anda bisa masuk kembali kapan saja dengan akun Google.
               </p>
               <button
                 type="button"
-                onClick={handleDeleteAccount}
-                className="coui-btn-secondary mt-3 min-h-11 px-4 text-sm font-semibold"
-                style={{ color: 'var(--coui-error)' }}
+                onClick={() => void handleLogout()}
+                disabled={busyAction !== 'none'}
+                className="coui-btn-secondary min-h-11 w-full px-4 text-sm font-semibold disabled:opacity-50"
               >
-                Hapus Akun Saya
+                {busyAction === 'logout' ? 'Keluar...' : 'Keluar dari Akun'}
               </button>
+            </section>
+
+            <section className="coui-alert-error space-y-3 p-4">
+              <div>
+                <h2 className="text-sm font-semibold">Hapus Data &amp; Akun</h2>
+                <p className="mt-1 text-xs">
+                  Hapus semua data pribadi (rekening/QRIS, token notifikasi, draf, dan grup pribadi
+                  tanpa anggota lain) atau hapus akun Anda secara permanen. Grup bersama dengan
+                  anggota lain tetap dijaga agar perhitungan teman tidak rusak.
+                </p>
+              </div>
+
+              {confirmMode === 'data' ? (
+                <div
+                  role="alertdialog"
+                  aria-label="Konfirmasi hapus semua data"
+                  className="space-y-3 rounded-[15px] p-3"
+                  style={{ backgroundColor: 'var(--coui-surface)', border: '1px solid var(--coui-error)' }}
+                >
+                  <p className="text-xs font-medium" style={{ color: 'var(--coui-label-primary)' }}>
+                    Yakin hapus semua data pribadi Anda? Tindakan ini tidak bisa dibatalkan.
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteAllData()}
+                      disabled={busyAction !== 'none'}
+                      className="min-h-11 flex-1 rounded-[16px] px-4 text-xs font-semibold disabled:opacity-50"
+                      style={{ backgroundColor: 'var(--coui-error)', color: '#ffffff' }}
+                    >
+                      {busyAction === 'data' ? 'Menghapus...' : 'Ya, Hapus Semua Data'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmMode('none')}
+                      disabled={busyAction !== 'none'}
+                      className="coui-btn-secondary min-h-11 px-4 text-xs font-semibold disabled:opacity-50"
+                    >
+                      Batal
+                    </button>
+                  </div>
+                </div>
+              ) : confirmMode === 'account' ? (
+                <div
+                  role="alertdialog"
+                  aria-label="Konfirmasi hapus akun"
+                  className="space-y-3 rounded-[15px] p-3"
+                  style={{ backgroundColor: 'var(--coui-surface)', border: '1px solid var(--coui-error)' }}
+                >
+                  <p className="text-xs font-medium" style={{ color: 'var(--coui-label-primary)' }}>
+                    Hapus akun secara permanen dan keluar dari sesi ini? Data profil, rekening, dan
+                    token notifikasi akan dihapus.
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteAccount()}
+                      disabled={busyAction !== 'none'}
+                      className="min-h-11 flex-1 rounded-[16px] px-4 text-xs font-semibold disabled:opacity-50"
+                      style={{ backgroundColor: 'var(--coui-error)', color: '#ffffff' }}
+                    >
+                      {busyAction === 'account' ? 'Menghapus...' : 'Ya, Hapus Akun'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmMode('none')}
+                      disabled={busyAction !== 'none'}
+                      className="coui-btn-secondary min-h-11 px-4 text-xs font-semibold disabled:opacity-50"
+                    >
+                      Batal
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmMode('data')}
+                    disabled={busyAction !== 'none'}
+                    className="coui-btn-secondary min-h-11 flex-1 px-4 text-sm font-semibold disabled:opacity-50"
+                    style={{ color: 'var(--coui-error)' }}
+                  >
+                    Hapus Semua Data
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmMode('account')}
+                    disabled={busyAction !== 'none'}
+                    className="coui-btn-secondary min-h-11 flex-1 px-4 text-sm font-semibold disabled:opacity-50"
+                    style={{ color: 'var(--coui-error)' }}
+                  >
+                    Hapus Akun Saya
+                  </button>
+                </div>
+              )}
             </section>
           </>
         )}

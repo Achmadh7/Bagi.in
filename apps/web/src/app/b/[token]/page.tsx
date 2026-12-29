@@ -10,16 +10,16 @@ interface PageProps {
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { token } = await params;
   try {
-    const res = await fetch(`${API_BASE}/public/bills/${encodeURIComponent(token)}`, {
-      cache: 'no-store',
+    const res = await fetch(`${API_BASE}/public/bills/${encodeURIComponent(token)}/meta`, {
+      next: { revalidate: 30 },
     });
     if (!res.ok) {
       return { title: 'Tautan Tagihan | Bagi.in' };
     }
-    const data = (await res.json()) as { bill?: { title?: string; status?: string } };
-    const title = data.bill?.title ? `${data.bill.title} | Bagi.in` : 'Bagi.in';
+    const data = (await res.json()) as { title?: string; status?: string };
+    const title = data.title ? `${data.title} | Bagi.in` : 'Bagi.in';
     const description =
-      data.bill?.status === 'claiming'
+      data.status === 'claiming'
         ? 'Buka tautan untuk memilih item pesananmu di Bagi.in.'
         : 'Lihat rincian porsi tagihan Anda di Bagi.in.';
     // Never expose bank account numbers or participant lists in Open Graph metadata.

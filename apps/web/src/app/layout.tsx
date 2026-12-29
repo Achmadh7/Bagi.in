@@ -28,13 +28,39 @@ export const viewport: Viewport = {
   viewportFit: 'cover',
 };
 
+function toOrigin(url: string | undefined): string | null {
+  if (!url) return null;
+  try {
+    return new URL(url).origin;
+  } catch {
+    return null;
+  }
+}
+
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const preconnectOrigins = Array.from(
+    new Set(
+      [
+        toOrigin(process.env.NEXT_PUBLIC_API_BASE_URL),
+        toOrigin(process.env.NEXT_PUBLIC_SUPABASE_URL),
+      ].filter((v): v is string => Boolean(v)),
+    ),
+  );
+
   return (
     <html lang="id">
+      <head>
+        {preconnectOrigins.map((origin) => (
+          <link key={origin} rel="preconnect" href={origin} crossOrigin="anonymous" />
+        ))}
+        {preconnectOrigins.map((origin) => (
+          <link key={`dns-${origin}`} rel="dns-prefetch" href={origin} />
+        ))}
+      </head>
       <body className="min-h-dvh antialiased">
         <SwRegister />
         <NotificationGate />

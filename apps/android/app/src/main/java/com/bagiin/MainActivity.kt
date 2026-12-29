@@ -19,11 +19,17 @@ import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -57,9 +63,11 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -280,6 +288,12 @@ private fun BagiInRoot(activity: ComponentActivity) {
                 AppTab.PROFILE -> ProfileTabScreen(
                     modifier = Modifier.padding(paddingValues),
                     session = session!!,
+                    onDeleteAllData = {
+                        val active = session ?: return@ProfileTabScreen null
+                        val result = api.deleteMyData(active.accessToken)
+                        groups = runCatching { api.listGroups(active.accessToken) }.getOrDefault(emptyList())
+                        result
+                    },
                     onSignOut = {
                         scope.launch {
                             authRepo.signOut()
@@ -549,21 +563,60 @@ private fun LoginScreen(
     errorMessage: String?,
     onGoogleSignIn: () -> Unit,
 ) {
+    val isDark = isSystemInDarkTheme()
+    val primaryAction = if (isDark) Color(0xFF1A8CFF) else Color(0xFF0062CC)
+    val onPrimary = if (isDark) Color.Black else Color.White
+
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+            .padding(horizontal = 16.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
     ) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentAlignment = Alignment.Center,
+        ) {
+            OpeningWalletGateHero(isDark = isDark)
+        }
+
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(primaryAction),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "B",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = onPrimary,
+                        )
+                    }
+                    Text(
+                        text = "Bagi.in",
+                        style = COUITheme.textStyles.bodyM,
+                        fontWeight = FontWeight.Bold,
+                        color = primaryAction,
+                    )
+                }
+
                 Text(
-                    text = "Masuk ke Bagi.in",
+                    text = "Bagi tagihan tanpa selisih",
                     style = COUITheme.textStyles.headlineS,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = "Gunakan akun Google Anda untuk membuat grup, foto struk, dan menerima notifikasi instan saat teman mengklaim atau membayar.",
+                    text = "Masuk dengan Google untuk membuat grup, foto struk, dan pantau pembayaran.",
                     style = COUITheme.textStyles.bodyM,
                     color = COUITheme.colorScheme.labelSecondary,
                 )
@@ -579,6 +632,152 @@ private fun LoginScreen(
                         text = errorMessage,
                         style = COUITheme.textStyles.bodyS,
                         color = COUITheme.colorScheme.error,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OpeningWalletGateHero(isDark: Boolean) {
+    val transition = rememberInfiniteTransition(label = "walletGate")
+    val progress by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 5200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "gateCycle",
+    )
+
+    val doorFraction = when {
+        progress < 0.16f -> 0f
+        progress < 0.45f -> EaseOutStrong.transform((progress - 0.16f) / 0.29f)
+        progress < 0.74f -> 1f
+        else -> 1f - EaseOutStrong.transform((progress - 0.74f) / 0.26f)
+    }
+
+    val primaryAction = if (isDark) Color(0xFF1A8CFF) else Color(0xFF0062CC)
+    val onPrimary = if (isDark) Color.Black else Color.White
+    val cardColor = if (isDark) Color(0xFF1C1C1E) else Color.White
+    val borderColor = if (isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.12f)
+    val rippleColor = if (isDark) Color(0xFF5C9DFF) else Color(0xFF0080FF)
+    val successColor = if (isDark) Color(0xFF5CD669) else Color(0xFF007A0E)
+    val cameraDist = 12f * LocalDensity.current.density
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(260.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        // 4 concentric ripple rings behind the opening gate
+        for (i in 0 until 4) {
+            val phase = (progress + i * 0.25f) % 1f
+            val ringScale = 0.9f + EaseOutStrong.transform(phase) * 1.9f
+            val ringAlpha = (1f - phase) * 0.52f
+            Box(
+                modifier = Modifier
+                    .size(112.dp)
+                    .graphicsLayer {
+                        scaleX = ringScale
+                        scaleY = ringScale
+                        alpha = ringAlpha
+                    }
+                    .border(
+                        width = 1.5.dp,
+                        color = rippleColor,
+                        shape = RoundedCornerShape(999.dp),
+                    ),
+            )
+        }
+
+        // Center brand core + two hinged doors
+        Box(
+            modifier = Modifier.size(width = 152.dp, height = 120.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            val coreScale = 0.92f + doorFraction * 0.14f
+            val coreAlpha = 0.72f + doorFraction * 0.28f
+            Box(
+                modifier = Modifier
+                    .size(68.dp)
+                    .graphicsLayer {
+                        scaleX = coreScale
+                        scaleY = coreScale
+                        alpha = coreAlpha
+                    }
+                    .shadow(elevation = 10.dp, shape = RoundedCornerShape(20.dp))
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(primaryAction),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "B",
+                    fontSize = 30.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = onPrimary,
+                )
+            }
+
+            Row(modifier = Modifier.fillMaxSize()) {
+                val leftShape = RoundedCornerShape(
+                    topStart = 18.dp,
+                    bottomStart = 18.dp,
+                    topEnd = 6.dp,
+                    bottomEnd = 6.dp,
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            rotationY = -122f * doorFraction
+                            transformOrigin = TransformOrigin(0f, 0.5f)
+                            cameraDistance = cameraDist
+                        }
+                        .shadow(elevation = 6.dp, shape = leftShape)
+                        .clip(leftShape)
+                        .background(cardColor)
+                        .border(1.dp, borderColor, leftShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "Rp",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = primaryAction,
+                    )
+                }
+
+                val rightShape = RoundedCornerShape(
+                    topStart = 6.dp,
+                    bottomStart = 6.dp,
+                    topEnd = 18.dp,
+                    bottomEnd = 18.dp,
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            rotationY = 122f * doorFraction
+                            transformOrigin = TransformOrigin(1f, 0.5f)
+                            cameraDistance = cameraDist
+                        }
+                        .shadow(elevation = 6.dp, shape = rightShape)
+                        .clip(rightShape)
+                        .background(cardColor)
+                        .border(1.dp, borderColor, rightShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "✓",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = successColor,
                     )
                 }
             }
@@ -671,13 +870,21 @@ private fun NewBillTabScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var captureUri by remember { mutableStateOf<Uri?>(null) }
     var lastReceiptUri by remember { mutableStateOf<Uri?>(null) }
+    var scanning by remember { mutableStateOf(false) }
+    var scanError by remember { mutableStateOf<String?>(null) }
+    var scanResult by remember { mutableStateOf<com.bagiin.data.ScannedReceiptResult?>(null) }
 
     val takePicture = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture(),
     ) { success ->
-        if (success) lastReceiptUri = captureUri
+        if (success) {
+            lastReceiptUri = captureUri
+            scanResult = null
+            scanError = null
+        }
     }
 
     Column(
@@ -695,7 +902,7 @@ private fun NewBillTabScreen(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = "Ambil foto struk sebagai acuan sebelum membagikan tautan klaim ke grup.",
+                    text = "Ambil foto struk lalu pindai teks otomatis (on-device gratis) sebelum membagikan tautan klaim ke grup.",
                     style = COUITheme.textStyles.bodyM,
                     color = COUITheme.colorScheme.labelSecondary,
                 )
@@ -715,6 +922,95 @@ private fun NewBillTabScreen(
                         style = COUITheme.textStyles.bodyS,
                         color = COUITheme.colorScheme.labelSecondary,
                     )
+                    TextButton(
+                        text = if (scanning) "Memindai struk..." else "Scan Struk (OCR)",
+                        enabled = !scanning,
+                        colors = ButtonDefaults.textButtonColors(),
+                        onClick = {
+                            val targetUri = lastReceiptUri ?: return@TextButton
+                            scanning = true
+                            scanError = null
+                            scope.launch {
+                                runCatching { com.bagiin.data.ReceiptScanner.scanReceiptUri(context, targetUri) }
+                                    .onSuccess { scanResult = it }
+                                    .onFailure { scanError = it.message ?: "Gagal memindai struk." }
+                                scanning = false
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (scanError != null) {
+                    Text(
+                        text = scanError!!,
+                        style = COUITheme.textStyles.bodyS,
+                        color = COUITheme.colorScheme.error,
+                    )
+                }
+            }
+        }
+
+        scanResult?.let { result ->
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Hasil Scan (${result.items.size} item)",
+                        style = COUITheme.textStyles.headlineXS,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = "Periksa kembali angka hasil pindai sebelum disimpan.",
+                        style = COUITheme.textStyles.bodyS,
+                        color = COUITheme.colorScheme.labelSecondary,
+                    )
+                    if (result.items.isEmpty()) {
+                        Text(
+                            text = "Item belum terbaca jelas. Coba foto lebih terang dan dekat.",
+                            style = COUITheme.textStyles.bodyM,
+                            color = COUITheme.colorScheme.labelSecondary,
+                        )
+                    } else {
+                        result.items.forEach { item ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = "${item.quantity}x ${item.name}",
+                                    style = COUITheme.textStyles.bodyM,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = SplitPreviewCalculator.formatRupiah(
+                                        BigInteger.valueOf(item.unitPriceMinor),
+                                    ),
+                                    style = COUITheme.textStyles.bodyM,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+                    }
+                    result.discountMinor?.let { disc ->
+                        Text(
+                            text = "Diskon: ${SplitPreviewCalculator.formatRupiah(BigInteger.valueOf(disc))}",
+                            style = COUITheme.textStyles.bodyS,
+                            color = COUITheme.colorScheme.labelSecondary,
+                        )
+                    }
+                    result.servicePercent?.let { svc ->
+                        Text(
+                            text = "Service: $svc%",
+                            style = COUITheme.textStyles.bodyS,
+                            color = COUITheme.colorScheme.labelSecondary,
+                        )
+                    }
+                    result.taxPercent?.let { tax ->
+                        Text(
+                            text = "Pajak/PB1: $tax%",
+                            style = COUITheme.textStyles.bodyS,
+                            color = COUITheme.colorScheme.labelSecondary,
+                        )
+                    }
                 }
             }
         }
@@ -747,8 +1043,15 @@ private fun NewBillTabScreen(
 private fun ProfileTabScreen(
     modifier: Modifier = Modifier,
     session: UserSession,
+    onDeleteAllData: suspend () -> com.bagiin.data.DeleteMyDataResultDto?,
     onSignOut: () -> Unit,
 ) {
+    val scope = rememberCoroutineScope()
+    var confirmingDelete by remember { mutableStateOf(false) }
+    var deletingData by remember { mutableStateOf(false) }
+    var feedback by remember { mutableStateOf<String?>(null) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -773,11 +1076,99 @@ private fun ProfileTabScreen(
             }
         }
 
-        TextButton(
-            text = "Keluar (${session.email ?: session.displayName})",
-            colors = ButtonDefaults.textButtonColors(),
-            onClick = onSignOut,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        if (errorMsg != null) {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = errorMsg!!,
+                    style = COUITheme.textStyles.bodyS,
+                    color = COUITheme.colorScheme.error,
+                )
+            }
+        }
+
+        if (feedback != null) {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = feedback!!,
+                    style = COUITheme.textStyles.bodyS,
+                    color = COUITheme.colorScheme.labelSecondary,
+                )
+            }
+        }
+
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Sesi Akun",
+                    style = COUITheme.textStyles.headlineXS,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                TextButton(
+                    text = "Keluar dari Akun",
+                    colors = ButtonDefaults.textButtonColors(),
+                    onClick = onSignOut,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Hapus Semua Data",
+                    style = COUITheme.textStyles.headlineXS,
+                    fontWeight = FontWeight.SemiBold,
+                    color = COUITheme.colorScheme.error,
+                )
+                Text(
+                    text = "Menghapus rekening/QRIS, token notifikasi, draf, dan grup pribadi tanpa anggota lain. Grup bersama tetap dijaga agar perhitungan teman tidak rusak.",
+                    style = COUITheme.textStyles.bodyS,
+                    color = COUITheme.colorScheme.labelSecondary,
+                )
+                if (confirmingDelete) {
+                    TextButton(
+                        text = if (deletingData) "Menghapus..." else "Ya, Hapus Semua Data",
+                        enabled = !deletingData,
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        onClick = {
+                            deletingData = true
+                            errorMsg = null
+                            feedback = null
+                            scope.launch {
+                                runCatching { onDeleteAllData() }
+                                    .onSuccess { res ->
+                                        confirmingDelete = false
+                                        if (res != null) {
+                                            val kept = if (res.keptSharedGroups > 0) {
+                                                " ${res.keptSharedGroups} grup bersama dipertahankan."
+                                            } else {
+                                                ""
+                                            }
+                                            feedback = "Data dihapus (${res.deletedSoloGroups} grup pribadi, ${res.deletedSoloBills + res.deletedDraftBills} tagihan/draf, ${res.deletedPaymentMethods} rekening/QRIS, ${res.deletedDeviceTokens} token).$kept"
+                                        }
+                                    }
+                                    .onFailure { errorMsg = it.message ?: "Gagal menghapus data." }
+                                deletingData = false
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    TextButton(
+                        text = "Batal",
+                        enabled = !deletingData,
+                        colors = ButtonDefaults.textButtonColors(),
+                        onClick = { confirmingDelete = false },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    TextButton(
+                        text = "Hapus Semua Data",
+                        colors = ButtonDefaults.textButtonColors(),
+                        onClick = { confirmingDelete = true },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
     }
 }

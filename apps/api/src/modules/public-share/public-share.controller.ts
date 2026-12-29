@@ -12,11 +12,12 @@ import {
   Post,
   Put,
   Req,
+  Res,
 } from '@nestjs/common';
 import { ApiProperty, ApiTags } from '@nestjs/swagger';
 import { IsIn, IsInt, IsOptional, IsString, Length, Max, Min } from 'class-validator';
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import { normalizeDisplayName, sha256Hex } from '../../common/crypto.js';
 import { IdempotencyService } from '../../common/idempotency.service.js';
 import { enforceRateLimit } from '../../common/rate-limit.js';
@@ -132,6 +133,42 @@ export class PublicShareController {
       });
     }
     return { link, bill, tokenHash };
+  }
+
+  @Get(':token/meta')
+  async getPublicBillMeta(
+    @Req() req: Request,
+    @Param('token') token: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const tokenHash = sha256Hex(token.trim());
+    enforceRateLimit(`meta:${this.clientKey(req, tokenHash)}`, 120, 60_000);
+    const [row] = await this.db
+      .select({
+        title: bills.title,
+        status: bills.status,
+        expiresAt: billShareLinks.expiresAt,
+      })
+      .from(billShareLinks)
+      .innerJoin(bills, eq(bills.id, billShareLinks.billId))
+      .where(
+        and(
+          eq(billShareLinks.tokenHash, tokenHash),
+          isNull(billShareLinks.revokedAt),
+          isNull(bills.deletedAt),
+        ),
+      )
+      .limit(1);
+
+    if (!row || (row.expiresAt && row.expiresAt.getTime() < Date.now())) {
+      throw new NotFoundException({
+        code: 'INVALID_SHARE_LINK',
+        message: 'Tautan tagihan tidak valid atau sudah dicabut.',
+      });
+    }
+
+    res.setHeader('Cache-Control', 'public, max-age=30, stale-while-revalidate=60');
+    return { title: row.title, status: row.status };
   }
 
   @Get(':token')

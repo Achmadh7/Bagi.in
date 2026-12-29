@@ -18,7 +18,7 @@ export function buildCorsOptions(): CorsOptions {
     },
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Authorization', 'Content-Type', 'Idempotency-Key', 'X-Request-Id'],
-    maxAge: 600,
+    maxAge: 7200,
     credentials: false,
   };
 }

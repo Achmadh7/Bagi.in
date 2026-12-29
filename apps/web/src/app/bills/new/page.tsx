@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { apiFetch, createIdempotencyKey, uploadBlobToSignedUrl } from '@/lib/api';
 import { BILL_CATEGORIES, CATEGORY_LABEL, formatRupiah, parseRupiahInput } from '@/lib/format';
 import { compressReceiptImage } from '@/lib/image-compress';
+import { parseIndonesianReceipt } from '@/lib/receipt-parser';
 import { getAccessToken } from '@/lib/supabase';
 import type { MemberItem } from '@/lib/types';
 import { AppBottomNav } from '@/components/AppBottomNav';
@@ -61,7 +62,10 @@ function NewBillContent() {
 
   const [receiptPreviewUrl, setReceiptPreviewUrl] = useState<string | null>(null);
   const [receiptStoragePath, setReceiptStoragePath] = useState<string | undefined>();
+  const [receiptBlob, setReceiptBlob] = useState<Blob | null>(null);
   const [uploadingReceipt, setUploadingReceipt] = useState(false);
+  const [scanningReceipt, setScanningReceipt] = useState(false);
+  const [scanStatus, setScanStatus] = useState('');
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -107,6 +111,8 @@ function NewBillContent() {
     setError('');
     try {
       const compressed = await compressReceiptImage(file);
+      setReceiptBlob(compressed.blob);
+      setScanStatus('');
       const preview = URL.createObjectURL(compressed.blob);
       setReceiptPreviewUrl((prev) => {
         if (prev) URL.revokeObjectURL(prev);
@@ -134,6 +140,61 @@ function NewBillContent() {
       );
     } finally {
       setUploadingReceipt(false);
+    }
+  }
+
+  async function handleScanReceipt() {
+    if (!receiptBlob) return;
+    setScanningReceipt(true);
+    setScanStatus('Menyiapkan pemindai...');
+    setError('');
+    try {
+      // Lazy-load Tesseract.js only when user triggers OCR so initial page load stays light.
+      const { createWorker } = await import('tesseract.js');
+      const worker = await createWorker('eng', 1, {
+        logger: (m) => {
+          if (m.status === 'recognizing text') {
+            setScanStatus(`Memindai struk ${Math.round((m.progress ?? 0) * 100)}%...`);
+          }
+        },
+      });
+      let text = '';
+      try {
+        const result = await worker.recognize(receiptBlob);
+        text = result.data.text ?? '';
+      } finally {
+        await worker.terminate();
+      }
+
+      const parsed = parseIndonesianReceipt(text);
+      if (parsed.items.length === 0 && !parsed.discountMinor && !parsed.servicePercent && !parsed.taxPercent) {
+        setScanStatus('Teks belum terbaca jelas. Coba foto lebih dekat/terang atau isi manual.');
+        return;
+      }
+
+      if (parsed.items.length > 0) {
+        setSplitMode('itemized');
+        setItems(
+          parsed.items.map((item, idx) => ({
+            localId: `ocr-${Date.now()}-${idx}`,
+            name: item.name,
+            quantity: item.quantity,
+            unitPrice: item.unitPriceMinor,
+            claimMode: 'shared',
+          })),
+        );
+      }
+      if (parsed.discountMinor) setDiscountInput(parsed.discountMinor);
+      if (parsed.servicePercent) setServicePercent(parsed.servicePercent);
+      if (parsed.taxPercent) setTaxPercent(parsed.taxPercent);
+      setScanStatus(
+        `${parsed.items.length} item terbaca. Periksa kembali angka sebelum menyimpan.`,
+      );
+    } catch (err) {
+      setScanStatus('');
+      setError(err instanceof Error ? err.message : 'Gagal memindai teks struk.');
+    } finally {
+      setScanningReceipt(false);
     }
   }
 
@@ -324,6 +385,23 @@ function NewBillContent() {
               <p className="mt-2 text-xs font-semibold" style={{ color: 'var(--coui-success)' }}>
                 Foto struk terunggah.
               </p>
+            )}
+            {receiptBlob && (
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleScanReceipt()}
+                  disabled={scanningReceipt || uploadingReceipt}
+                  className="coui-btn-secondary min-h-11 px-4 text-xs font-semibold disabled:opacity-50"
+                >
+                  {scanningReceipt ? 'Memindai...' : 'Scan Struk (Otomatis)'}
+                </button>
+                {scanStatus && (
+                  <p className="text-xs" style={{ color: 'var(--coui-label-secondary)' }}>
+                    {scanStatus}
+                  </p>
+                )}
+              </div>
             )}
           </div>
 

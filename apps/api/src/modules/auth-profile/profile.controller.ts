@@ -12,12 +12,20 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiProperty, ApiTags } from '@nestjs/swagger';
 import { IsBoolean, IsIn, IsOptional, IsString, Length } from 'class-validator';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { AuthUser, CurrentUser, SupabaseJwksGuard } from '../../common/auth.guard.js';
 import { normalizeDisplayName } from '../../common/crypto.js';
 import { DB_TOKEN } from '../../db/client.js';
 import type { Database } from '../../db/client.js';
-import { deviceTokens, paymentMethods, profiles } from '../../db/schema.js';
+import {
+  bills,
+  billShares,
+  deviceTokens,
+  groupMembers,
+  groups,
+  paymentMethods,
+  profiles,
+} from '../../db/schema.js';
 import { SupabaseStorageService } from '../storage/supabase-storage.service.js';
 
 export class RegisterDeviceTokenDto {
@@ -192,6 +200,7 @@ export class ProfileController {
     }
 
     await this.db.delete(paymentMethods).where(eq(paymentMethods.userId, user.id));
+    await this.db.delete(deviceTokens).where(eq(deviceTokens.userId, user.id));
     await this.db
       .update(profiles)
       .set({
@@ -203,6 +212,132 @@ export class ProfileController {
       .where(eq(profiles.id, user.id));
 
     return { ok: true };
+  }
+
+  @Delete('data')
+  async deleteMyData(@CurrentUser() user: AuthUser) {
+    const [methods, ownedGroups, draftBills] = await Promise.all([
+      this.db
+        .select({ id: paymentMethods.id, qrisStoragePath: paymentMethods.qrisStoragePath })
+        .from(paymentMethods)
+        .where(eq(paymentMethods.userId, user.id)),
+      this.db
+        .select({ id: groups.id })
+        .from(groups)
+        .where(eq(groups.ownerId, user.id)),
+      this.db
+        .select({
+          id: bills.id,
+          groupId: bills.groupId,
+          receiptStoragePath: bills.receiptStoragePath,
+        })
+        .from(bills)
+        .where(and(eq(bills.creatorId, user.id), eq(bills.status, 'draft'))),
+    ]);
+
+    const ownedGroupIds = ownedGroups.map((g) => g.id);
+    const soloGroupIds: string[] = [];
+    let keptSharedGroups = 0;
+
+    if (ownedGroupIds.length > 0) {
+      const members = await this.db
+        .select({ groupId: groupMembers.groupId, userId: groupMembers.userId })
+        .from(groupMembers)
+        .where(inArray(groupMembers.groupId, ownedGroupIds));
+      const membersByGroup = new Map<string, Array<{ userId: string | null }>>();
+      for (const m of members) {
+        const list = membersByGroup.get(m.groupId) ?? [];
+        list.push({ userId: m.userId });
+        membersByGroup.set(m.groupId, list);
+      }
+      for (const gid of ownedGroupIds) {
+        const list = membersByGroup.get(gid) ?? [];
+        const onlySelf = list.every((m) => m.userId === user.id);
+        if (onlySelf) {
+          soloGroupIds.push(gid);
+        } else {
+          keptSharedGroups += 1;
+        }
+      }
+    }
+
+    const soloGroupSet = new Set(soloGroupIds);
+    const extraDraftBills = draftBills.filter((b) => !soloGroupSet.has(b.groupId));
+    const extraDraftBillIds = extraDraftBills.map((b) => b.id);
+
+    const soloBills =
+      soloGroupIds.length > 0
+        ? await this.db
+            .select({ id: bills.id, receiptStoragePath: bills.receiptStoragePath })
+            .from(bills)
+            .where(inArray(bills.groupId, soloGroupIds))
+        : [];
+    const soloBillIds = soloBills.map((b) => b.id);
+
+    const soloProofRows =
+      soloBillIds.length > 0
+        ? await this.db
+            .select({ proofStoragePath: billShares.proofStoragePath })
+            .from(billShares)
+            .where(inArray(billShares.billId, soloBillIds))
+        : [];
+
+    const qrisPaths = methods.map((m) => m.qrisStoragePath).filter((p): p is string => Boolean(p));
+    const receiptPaths = [...soloBills, ...extraDraftBills]
+      .map((b) => b.receiptStoragePath)
+      .filter((p): p is string => Boolean(p));
+    const proofPaths = soloProofRows
+      .map((r) => r.proofStoragePath)
+      .filter((p): p is string => Boolean(p));
+
+    await Promise.all([
+      qrisPaths.length > 0 ? this.storage.removeObjects('qris-codes', qrisPaths) : Promise.resolve(),
+      receiptPaths.length > 0 ? this.storage.removeObjects('receipts', receiptPaths) : Promise.resolve(),
+      proofPaths.length > 0 ? this.storage.removeObjects('payment-proofs', proofPaths) : Promise.resolve(),
+    ]);
+
+    const counts = await this.db.transaction(async (tx) => {
+      const deletedMethods = await tx
+        .delete(paymentMethods)
+        .where(eq(paymentMethods.userId, user.id))
+        .returning({ id: paymentMethods.id });
+      const deletedTokens = await tx
+        .delete(deviceTokens)
+        .where(eq(deviceTokens.userId, user.id))
+        .returning({ id: deviceTokens.id });
+      const deletedDrafts =
+        extraDraftBillIds.length > 0
+          ? await tx
+              .delete(bills)
+              .where(inArray(bills.id, extraDraftBillIds))
+              .returning({ id: bills.id })
+          : [];
+      const deletedSoloBills =
+        soloBillIds.length > 0
+          ? await tx.delete(bills).where(inArray(bills.id, soloBillIds)).returning({ id: bills.id })
+          : [];
+      const deletedGroups =
+        soloGroupIds.length > 0
+          ? await tx
+              .delete(groups)
+              .where(inArray(groups.id, soloGroupIds))
+              .returning({ id: groups.id })
+          : [];
+
+      return {
+        deletedPaymentMethods: deletedMethods.length,
+        deletedDeviceTokens: deletedTokens.length,
+        deletedDraftBills: deletedDrafts.length,
+        deletedSoloBills: deletedSoloBills.length,
+        deletedSoloGroups: deletedGroups.length,
+      };
+    });
+
+    return {
+      ok: true,
+      ...counts,
+      keptSharedGroups,
+    };
   }
 
   @Post('payment-methods')

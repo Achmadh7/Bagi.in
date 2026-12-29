@@ -1,7 +1,6 @@
 'use client';
 
 import { Suspense, useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { getSupabaseBrowser } from '@/lib/supabase';
 import { GoogleMark } from '@/components/GoogleMark';
@@ -40,22 +39,50 @@ function LoginContent() {
   }
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-4 py-10">
-      <div className="coui-card p-6">
-        <p className="text-sm font-semibold" style={{ color: 'var(--coui-primary-text)' }}>
-          Bagi.in
-        </p>
-        <h1 className="mt-1 text-2xl font-bold tracking-tight">Masuk ke akun Anda</h1>
+    <main className="mx-auto flex min-h-dvh max-w-md flex-col px-4 py-6">
+      <div className="coui-login-hero flex-1" aria-hidden="true">
+        <div className="coui-ripple-layer">
+          <span className="coui-ripple-ring" />
+          <span className="coui-ripple-ring coui-ripple-r2" />
+          <span className="coui-ripple-ring coui-ripple-r3" />
+          <span className="coui-ripple-ring coui-ripple-r4" />
+        </div>
+        <div className="coui-gate-wrap">
+          <div className="coui-gate-rig">
+            <div className="coui-gate-core">B</div>
+            <div className="coui-gate-door coui-gate-left">Rp</div>
+            <div className="coui-gate-door coui-gate-right">&#x2713;</div>
+          </div>
+        </div>
+      </div>
+
+      <section className="coui-card relative z-10 p-6">
+        <div className="flex items-center gap-2">
+          <span
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-extrabold"
+            style={{ backgroundColor: 'var(--coui-primary-action)', color: 'var(--coui-on-primary)' }}
+            aria-hidden="true"
+          >
+            B
+          </span>
+          <span className="text-sm font-bold" style={{ color: 'var(--coui-primary-text)' }}>
+            Bagi.in
+          </span>
+        </div>
+
+        <h1 className="mt-3 text-2xl font-bold leading-tight tracking-tight">
+          Bagi tagihan tanpa selisih
+        </h1>
         <p className="mt-2 text-sm" style={{ color: 'var(--coui-label-secondary)' }}>
-          Teman yang hanya membuka tautan tagihan tidak perlu masuk. Masuk hanya diperlukan untuk
-          membuat grup, membuat bill, dan mengonfirmasi pembayaran.
+          Masuk dengan Google untuk membuat grup, foto struk, dan pantau pembayaran.
         </p>
 
         <button
           type="button"
           onClick={handleGoogleLogin}
           disabled={status === 'loading'}
-          className="coui-btn-secondary mt-6 flex min-h-12 w-full items-center justify-center gap-2.5 px-4 py-2.5 text-sm font-semibold disabled:opacity-50"
+          className="coui-btn-secondary mt-5 flex min-h-12 w-full items-center justify-center gap-2.5 px-4 py-2.5 text-sm font-semibold disabled:opacity-50"
+          style={{ border: '1px solid var(--coui-divider)' }}
         >
           <GoogleMark />
           <span>{status === 'loading' ? 'Memproses...' : 'Lanjutkan dengan Google'}</span>
@@ -66,17 +93,7 @@ function LoginContent() {
             {message}
           </p>
         )}
-
-        <p className="mt-6 text-center text-sm" style={{ color: 'var(--coui-label-secondary)' }}>
-          <Link
-            href="/"
-            className="font-medium underline underline-offset-2"
-            style={{ color: 'var(--coui-primary-text)' }}
-          >
-            Kembali ke Beranda
-          </Link>
-        </p>
-      </div>
+      </section>
     </main>
   );
 }

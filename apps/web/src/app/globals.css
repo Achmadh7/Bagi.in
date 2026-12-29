@@ -641,6 +641,121 @@ tfoot .web-sticky-col {
   to { transform: rotateX(-55deg) rotateY(32deg) rotateZ(360deg); }
 }
 
+/* COUI login hero: 3D Opening Wallet Gate + Concentric Ripple Rings */
+.coui-login-hero {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  min-height: 240px;
+}
+
+.coui-ripple-layer {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.coui-ripple-ring {
+  position: absolute;
+  width: 112px;
+  height: 112px;
+  border-radius: 9999px;
+  border: 1.75px solid var(--coui-focus-outline);
+  animation: coui-ripple-out 5.2s var(--ease-out) infinite;
+}
+
+.coui-ripple-r2 { animation-delay: 1.3s; }
+.coui-ripple-r3 { animation-delay: 2.6s; }
+.coui-ripple-r4 { animation-delay: 3.9s; }
+
+@keyframes coui-ripple-out {
+  0% { transform: scale(0.9); opacity: 0.72; }
+  100% { transform: scale(2.8); opacity: 0; }
+}
+
+.coui-gate-wrap {
+  position: relative;
+  z-index: 2;
+  perspective: 860px;
+  display: grid;
+  place-items: center;
+}
+
+.coui-gate-rig {
+  position: relative;
+  width: 152px;
+  height: 120px;
+  transform-style: preserve-3d;
+  display: grid;
+  place-items: center;
+}
+
+.coui-gate-core {
+  width: 68px;
+  height: 68px;
+  border-radius: 20px;
+  background-color: var(--coui-primary-action);
+  color: var(--coui-on-primary);
+  font-size: 30px;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 12px 24px rgba(0, 98, 204, 0.34);
+  animation: coui-gate-pop 5.2s ease-in-out infinite;
+}
+
+.coui-gate-door {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 76px;
+  border-radius: 18px;
+  background-color: var(--coui-card);
+  border: 1px solid var(--coui-divider);
+  box-shadow: 0 16px 26px rgba(0, 38, 96, 0.14);
+  display: grid;
+  place-items: center;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.coui-gate-left {
+  left: 0;
+  transform-origin: left center;
+  border-top-right-radius: 6px;
+  border-bottom-right-radius: 6px;
+  color: var(--coui-primary-text);
+  animation: coui-gate-open-l 5.2s var(--ease-out) infinite;
+}
+
+.coui-gate-right {
+  right: 0;
+  transform-origin: right center;
+  border-top-left-radius: 6px;
+  border-bottom-left-radius: 6px;
+  color: var(--coui-success);
+  animation: coui-gate-open-r 5.2s var(--ease-out) infinite;
+}
+
+@keyframes coui-gate-open-l {
+  0%, 16%, 100% { transform: rotateY(0deg); }
+  45%, 74% { transform: rotateY(-122deg); }
+}
+
+@keyframes coui-gate-open-r {
+  0%, 16%, 100% { transform: rotateY(0deg); }
+  45%, 74% { transform: rotateY(122deg); }
+}
+
+@keyframes coui-gate-pop {
+  0%, 20%, 100% { transform: translateZ(-8px) scale(0.92); opacity: 0.72; }
+  48%, 74% { transform: translateZ(34px) scale(1.06); opacity: 1; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .web-bar3d-grid,
   .web-bar3d-col,
@@ -653,8 +768,30 @@ tfoot .web-sticky-col {
   .web-ring3d-spinning,
   .web-gyro-r1,
   .web-gyro-r2,
-  .web-gyro-r3 {
+  .web-gyro-r3,
+  .coui-ripple-ring,
+  .coui-gate-core,
+  .coui-gate-left,
+  .coui-gate-right {
     animation: none !important;
+  }
+  .coui-ripple-ring {
+    opacity: 0.35;
+  }
+  .coui-ripple-r2 {
+    transform: scale(1.45);
+  }
+  .coui-ripple-r3 {
+    transform: scale(2);
+  }
+  .coui-ripple-r4 {
+    display: none;
+  }
+  .coui-gate-left {
+    transform: rotateY(-110deg);
+  }
+  .coui-gate-right {
+    transform: rotateY(110deg);
   }
   *,
   *::before,

@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { describe, expect, it } from 'vitest';
 import { escapeCsvCell, GroupsController } from './groups.controller.js';
 
@@ -51,5 +51,24 @@ describe('GroupsController CSV export and settle-up guards', () => {
         { fromMemberId: 'm1', toMemberId: 'm2' },
       ),
     ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('rejects non-owner removing or renaming members', async () => {
+    const controller = new GroupsController(
+      makeMemberDb({ id: 'm2', role: 'member', displayName: 'Budi' }),
+    );
+    await expect(
+      controller.updateGroupMember({ id: 'u2' }, 'g1', 'm3', { displayName: 'Budi Baru' }),
+    ).rejects.toThrow(ForbiddenException);
+    await expect(
+      controller.removeGroupMember({ id: 'u2' }, 'g1', 'm3'),
+    ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('rejects group owner trying to leave own group', async () => {
+    const controller = new GroupsController(
+      makeMemberDb({ id: 'm1', role: 'owner', displayName: 'Ahmad' }),
+    );
+    await expect(controller.leaveGroup({ id: 'u1' }, 'g1')).rejects.toThrow(ConflictException);
   });
 });

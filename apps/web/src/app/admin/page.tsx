@@ -422,6 +422,83 @@ export default function AdminOverviewPage() {
     email: string | null;
     avatarUrl: string | null;
   } | null>(null);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [confirmDeleteData, setConfirmDeleteData] = useState(false);
+  const [accountBusy, setAccountBusy] = useState<'none' | 'logout' | 'data'>('none');
+  const [accountNotice, setAccountNotice] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+
+  useEffect(() => {
+    if (!accountMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && accountBusy === 'none') {
+        setAccountMenuOpen(false);
+        setConfirmDeleteData(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [accountMenuOpen, accountBusy]);
+
+  async function handleAdminLogout() {
+    setAccountBusy('logout');
+    setAccountNotice(null);
+    try {
+      await getSupabaseBrowser().auth.signOut();
+      setAccountMenuOpen(false);
+      setConfirmDeleteData(false);
+      setAccount(null);
+      setData(null);
+      setAuthState('unauthenticated');
+    } catch (err) {
+      setAccountNotice({
+        tone: 'error',
+        text: err instanceof Error ? err.message : 'Gagal keluar dari akun.',
+      });
+    } finally {
+      setAccountBusy('none');
+    }
+  }
+
+  async function handleAdminDeleteAllData() {
+    setAccountBusy('data');
+    setAccountNotice(null);
+    try {
+      const { data: sessionData } = await getSupabaseBrowser().auth.getSession();
+      const token = sessionData.session?.access_token ?? null;
+      if (!token) {
+        setAccountMenuOpen(false);
+        setConfirmDeleteData(false);
+        setAccount(null);
+        setAuthState('unauthenticated');
+        return;
+      }
+      const res = await apiFetch<{
+        deletedPaymentMethods: number;
+        deletedDeviceTokens: number;
+        deletedDraftBills: number;
+        deletedSoloGroups: number;
+        deletedSoloBills: number;
+        keptSharedGroups: number;
+      }>('/me/data', { method: 'DELETE', token });
+      setConfirmDeleteData(false);
+      const keptNote =
+        res.keptSharedGroups > 0
+          ? ` ${res.keptSharedGroups} grup bersama dipertahankan.`
+          : '';
+      setAccountNotice({
+        tone: 'ok',
+        text: `Data dihapus (${res.deletedSoloGroups} grup pribadi, ${res.deletedSoloBills + res.deletedDraftBills} tagihan/draf, ${res.deletedPaymentMethods} rekening/QRIS, ${res.deletedDeviceTokens} token).${keptNote}`,
+      });
+      await loadOverview();
+    } catch (err) {
+      setAccountNotice({
+        tone: 'error',
+        text: err instanceof Error ? err.message : 'Gagal menghapus semua data.',
+      });
+    } finally {
+      setAccountBusy('none');
+    }
+  }
 
   async function handleGoogleLogin() {
     setLoginBusy(true);
@@ -856,17 +933,28 @@ export default function AdminOverviewPage() {
           </nav>
 
           {account && (
-            <div
-              className={`mt-2.5 items-center gap-2.5 pt-2.5 ${
-                mobileMenuOpen ? 'flex' : 'hidden'
-              } lg:flex ${navCollapsed ? 'lg:justify-center' : ''}`}
-              style={{ borderTop: '1px solid var(--web-border)' }}
+            <button
+              type="button"
+              onClick={() => {
+                setAccountNotice(null);
+                setConfirmDeleteData(false);
+                setAccountMenuOpen(true);
+              }}
+              aria-haspopup="dialog"
+              aria-expanded={accountMenuOpen}
+              aria-label={`Kelola akun ${account.name}`}
               title={`${account.name}${account.email ? ` (${account.email})` : ''}`}
+              className={`web-nav-pill mt-2.5 w-full items-center gap-2.5 px-2 py-2 text-left ${
+                mobileMenuOpen ? 'flex' : 'hidden'
+              } lg:flex ${navCollapsed ? 'lg:justify-center lg:px-0' : ''}`}
+              style={{ borderTop: '1px solid var(--web-border)', borderRadius: '10px' }}
             >
               {account.avatarUrl ? (
                 <img
                   src={account.avatarUrl}
                   alt={account.name}
+                  width={32}
+                  height={32}
                   referrerPolicy="no-referrer"
                   className="h-8 w-8 shrink-0 rounded-full object-cover"
                   style={{ border: '1px solid var(--web-border)' }}
@@ -890,9 +978,145 @@ export default function AdminOverviewPage() {
                   </p>
                 )}
               </div>
-            </div>
+            </button>
           )}
         </aside>
+
+        {accountMenuOpen && account && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="admin-account-dialog-title"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4"
+            style={{ backgroundColor: 'rgba(14, 23, 38, 0.4)' }}
+            onClick={() => {
+              if (accountBusy === 'none') {
+                setAccountMenuOpen(false);
+                setConfirmDeleteData(false);
+              }
+            }}
+          >
+            <div
+              className="web-panel w-full max-w-sm space-y-4 p-5"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center gap-3">
+                {account.avatarUrl ? (
+                  <img
+                    src={account.avatarUrl}
+                    alt={account.name}
+                    width={40}
+                    height={40}
+                    referrerPolicy="no-referrer"
+                    className="h-10 w-10 shrink-0 rounded-full object-cover"
+                    style={{ border: '1px solid var(--web-border)' }}
+                  />
+                ) : (
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold uppercase"
+                    style={{ backgroundColor: 'var(--web-accent-soft)', color: 'var(--web-accent)' }}
+                  >
+                    {account.name.charAt(0)}
+                  </span>
+                )}
+                <div className="min-w-0 flex-1">
+                  <h2 id="admin-account-dialog-title" className="truncate text-sm font-semibold">
+                    {account.name}
+                  </h2>
+                  {account.email && (
+                    <p className="truncate text-xs" style={{ color: 'var(--web-muted)' }}>
+                      {account.email}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {accountNotice && (
+                <p
+                  role={accountNotice.tone === 'error' ? 'alert' : 'status'}
+                  className="rounded-lg px-3 py-2 text-xs"
+                  style={
+                    accountNotice.tone === 'error'
+                      ? { backgroundColor: '#fef3f2', color: 'var(--web-bad)', border: '1px solid #fecdca' }
+                      : { backgroundColor: '#ecfdf3', color: 'var(--web-ok)', border: '1px solid #abefc6' }
+                  }
+                >
+                  {accountNotice.text}
+                </p>
+              )}
+
+              {confirmDeleteData ? (
+                <div
+                  role="alertdialog"
+                  aria-label="Konfirmasi hapus semua data"
+                  className="space-y-3 rounded-xl p-3"
+                  style={{ backgroundColor: '#fef3f2', border: '1px solid #fecdca' }}
+                >
+                  <p className="text-xs leading-relaxed" style={{ color: 'var(--web-bad)' }}>
+                    Hapus semua rekening/QRIS, token notifikasi, draf, dan grup pribadi tanpa anggota
+                    lain? Grup bersama tetap dijaga agar perhitungan teman tidak rusak.
+                  </p>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleAdminDeleteAllData()}
+                      disabled={accountBusy !== 'none'}
+                      className="min-h-10 flex-1 rounded-[10px] px-3 text-xs font-semibold disabled:opacity-50"
+                      style={{ backgroundColor: 'var(--web-bad)', color: '#ffffff' }}
+                    >
+                      {accountBusy === 'data' ? 'Menghapus...' : 'Ya, Hapus Data'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteData(false)}
+                      disabled={accountBusy !== 'none'}
+                      className="web-btn min-h-10 px-3 text-xs font-medium disabled:opacity-50"
+                    >
+                      Batal
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAccountNotice(null);
+                      setConfirmDeleteData(true);
+                    }}
+                    disabled={accountBusy !== 'none'}
+                    className="web-btn min-h-11 w-full px-4 text-sm font-medium disabled:opacity-50"
+                    style={{ color: 'var(--web-bad)' }}
+                  >
+                    Hapus semua data
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleAdminLogout()}
+                    disabled={accountBusy !== 'none'}
+                    className="web-btn min-h-11 w-full px-4 text-sm font-medium disabled:opacity-50"
+                  >
+                    {accountBusy === 'logout' ? 'Keluar...' : 'Keluar dari akun'}
+                  </button>
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setAccountMenuOpen(false);
+                  setConfirmDeleteData(false);
+                }}
+                disabled={accountBusy !== 'none'}
+                className="web-btn min-h-10 w-full px-3 text-xs font-medium disabled:opacity-50"
+                style={{ color: 'var(--web-muted)' }}
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        )}
 
         <main className="min-w-0 flex-1 space-y-6 pb-8 lg:pt-2">
           {loading ? (

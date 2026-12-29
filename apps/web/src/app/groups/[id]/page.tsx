@@ -59,6 +59,9 @@ export default function GroupDetailPage() {
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [newMemberName, setNewMemberName] = useState('');
+  const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
+  const [editingMemberName, setEditingMemberName] = useState('');
+  const [memberBusyId, setMemberBusyId] = useState<string | null>(null);
   const [inviteToken, setInviteToken] = useState('');
   const [exportingCsv, setExportingCsv] = useState(false);
   const [settlingKey, setSettlingKey] = useState<string | null>(null);
@@ -114,6 +117,63 @@ export default function GroupDetailPage() {
       await loadData(token);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal menambah peserta.');
+    }
+  }
+
+  async function handleRenameMember(e: FormEvent, memberId: string) {
+    e.preventDefault();
+    if (!token || !editingMemberName.trim()) return;
+    setMemberBusyId(memberId);
+    setError('');
+    setFeedback('');
+    try {
+      await apiFetch(`/groups/${groupId}/members/${memberId}`, {
+        method: 'PATCH',
+        token,
+        body: { displayName: editingMemberName.trim() },
+      });
+      setEditingMemberId(null);
+      setEditingMemberName('');
+      setFeedback('Nama anggota diperbarui.');
+      await loadData(token);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal mengubah nama anggota.');
+    } finally {
+      setMemberBusyId(null);
+    }
+  }
+
+  async function handleRemoveMember(memberId: string, displayName: string) {
+    if (!token) return;
+    if (!window.confirm(`Keluarkan "${displayName}" dari grup ini?`)) return;
+    setMemberBusyId(memberId);
+    setError('');
+    setFeedback('');
+    try {
+      await apiFetch(`/groups/${groupId}/members/${memberId}`, {
+        method: 'DELETE',
+        token,
+      });
+      setFeedback(`${displayName} dikeluarkan dari grup.`);
+      await loadData(token);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal mengeluarkan anggota.');
+    } finally {
+      setMemberBusyId(null);
+    }
+  }
+
+  async function handleLeaveGroup() {
+    if (!token || !detail) return;
+    if (!window.confirm(`Keluar dari grup "${detail.group.name}"?`)) return;
+    setMemberBusyId('leave');
+    setError('');
+    try {
+      await apiFetch(`/groups/${groupId}/leave`, { method: 'POST', token });
+      router.replace('/');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal keluar dari grup.');
+      setMemberBusyId(null);
     }
   }
 
@@ -478,19 +538,104 @@ export default function GroupDetailPage() {
                 <div className="coui-card p-4">
                   <h2 className="text-sm font-semibold">Daftar Peserta</h2>
                   <ul className="mt-3 divide-y" style={{ borderColor: 'var(--coui-divider)' }}>
-                    {detail.members.map((m) => (
-                      <li
-                        key={m.id}
-                        className="flex items-center justify-between py-2.5 text-sm"
-                        style={{ borderColor: 'var(--coui-divider)' }}
-                      >
-                        <span className="font-medium">{m.displayName}</span>
-                        <span className="text-xs" style={{ color: 'var(--coui-label-secondary)' }}>
-                          {m.userId ? (m.role === 'owner' ? 'Pemilik (akun)' : 'Terdaftar') : 'Tanpa akun'}
-                        </span>
-                      </li>
-                    ))}
+                    {detail.members.map((m) => {
+                      const isEditing = editingMemberId === m.id;
+                      const canManage = Boolean(balances?.isOwner) && m.role !== 'owner';
+                      return (
+                        <li
+                          key={m.id}
+                          className="space-y-2 py-2.5 text-sm"
+                          style={{ borderColor: 'var(--coui-divider)' }}
+                        >
+                          {isEditing ? (
+                            <form
+                              onSubmit={(e) => void handleRenameMember(e, m.id)}
+                              className="flex flex-wrap items-center gap-2"
+                            >
+                              <label htmlFor={`edit-member-${m.id}`} className="sr-only">
+                                Nama baru anggota
+                              </label>
+                              <input
+                                id={`edit-member-${m.id}`}
+                                type="text"
+                                required
+                                minLength={2}
+                                maxLength={40}
+                                value={editingMemberName}
+                                onChange={(e) => setEditingMemberName(e.target.value)}
+                                className="coui-input min-h-10 min-w-[140px] flex-1 px-3 text-sm"
+                              />
+                              <button
+                                type="submit"
+                                disabled={memberBusyId === m.id}
+                                className="coui-btn-primary min-h-10 px-3 text-xs font-semibold disabled:opacity-50"
+                              >
+                                Simpan
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingMemberId(null);
+                                  setEditingMemberName('');
+                                }}
+                                className="coui-btn-secondary min-h-10 px-3 text-xs font-semibold"
+                              >
+                                Batal
+                              </button>
+                            </form>
+                          ) : (
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div>
+                                <p className="font-medium">{m.displayName}</p>
+                                <p className="text-xs" style={{ color: 'var(--coui-label-secondary)' }}>
+                                  {m.userId
+                                    ? m.role === 'owner'
+                                      ? 'Pemilik (akun)'
+                                      : 'Terdaftar'
+                                    : 'Tanpa akun'}
+                                </p>
+                              </div>
+                              {canManage && (
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    disabled={memberBusyId !== null}
+                                    onClick={() => {
+                                      setEditingMemberId(m.id);
+                                      setEditingMemberName(m.displayName);
+                                    }}
+                                    className="coui-btn-secondary min-h-10 px-3 text-xs font-semibold disabled:opacity-50"
+                                  >
+                                    Edit
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={memberBusyId !== null}
+                                    onClick={() => void handleRemoveMember(m.id, m.displayName)}
+                                    className="coui-btn-secondary min-h-10 px-3 text-xs font-semibold disabled:opacity-50"
+                                    style={{ color: 'var(--coui-error)' }}
+                                  >
+                                    {memberBusyId === m.id ? '...' : 'Hapus'}
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </li>
+                      );
+                    })}
                   </ul>
+                  {balances && !balances.isOwner && (
+                    <button
+                      type="button"
+                      disabled={memberBusyId !== null}
+                      onClick={() => void handleLeaveGroup()}
+                      className="coui-btn-secondary mt-4 min-h-11 w-full px-4 text-sm font-semibold disabled:opacity-50"
+                      style={{ color: 'var(--coui-error)' }}
+                    >
+                      {memberBusyId === 'leave' ? 'Keluar...' : 'Keluar dari Grup'}
+                    </button>
+                  )}
                 </div>
 
                 <form onSubmit={handleAddMember} className="coui-card space-y-2 p-4">

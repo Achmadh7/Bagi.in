@@ -1,7 +1,9 @@
 import {
   BadRequestException,
   Body,
+  ConflictException,
   Controller,
+  Delete,
   ForbiddenException,
   Get,
   Inject,
@@ -70,6 +72,13 @@ export class CreateGroupDto {
 
 export class AddGroupMemberDto {
   @ApiProperty({ example: 'Budi' })
+  @IsString()
+  @Length(2, 40)
+  displayName!: string;
+}
+
+export class UpdateGroupMemberDto {
+  @ApiProperty({ example: 'Budi Santoso' })
   @IsString()
   @Length(2, 40)
   displayName!: string;
@@ -295,6 +304,157 @@ export class GroupsController {
       })
       .returning();
     return created;
+  }
+
+  private async assertNoOpenPublishedDebt(groupId: string, memberId: string): Promise<void> {
+    const publishedBills = await this.db
+      .select({ id: bills.id, payerMemberId: bills.payerMemberId })
+      .from(bills)
+      .where(and(eq(bills.groupId, groupId), eq(bills.status, 'published'), isNull(bills.deletedAt)));
+    if (publishedBills.length === 0) return;
+
+    const isPayerOnActiveBill = publishedBills.some((b) => b.payerMemberId === memberId);
+    if (isPayerOnActiveBill) {
+      throw new ConflictException({
+        code: 'MEMBER_HAS_ACTIVE_BALANCE',
+        message: 'Anggota masih menjadi pembayar pada tagihan yang belum lunas.',
+      });
+    }
+
+    const openShares = await this.db
+      .select({ id: billShares.id })
+      .from(billShares)
+      .where(
+        and(
+          inArray(
+            billShares.billId,
+            publishedBills.map((b) => b.id),
+          ),
+          eq(billShares.groupMemberId, memberId),
+          eq(billShares.isSelfPaid, false),
+          inArray(billShares.settlementStatus, ['unpaid', 'pending_verification']),
+        ),
+      )
+      .limit(1);
+
+    if (openShares.length > 0) {
+      throw new ConflictException({
+        code: 'MEMBER_HAS_ACTIVE_BALANCE',
+        message: 'Anggota masih memiliki tagihan belum lunas di grup ini.',
+      });
+    }
+  }
+
+  @Patch(':id/members/:memberId')
+  async updateGroupMember(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Param('memberId') memberId: string,
+    @Body() dto: UpdateGroupMemberDto,
+  ) {
+    const actor = await this.assertGroupMember(id, user.id);
+    if (actor.role !== 'owner') {
+      throw new ForbiddenException({
+        code: 'OWNER_ONLY',
+        message: 'Hanya pemilik grup yang dapat mengubah nama anggota.',
+      });
+    }
+
+    const normalized = normalizeDisplayName(dto.displayName);
+    if (normalized.length < 2 || normalized.length > 40) {
+      throw new BadRequestException({
+        code: 'INVALID_DISPLAY_NAME',
+        message: 'Nama harus antara 2 sampai 40 karakter.',
+      });
+    }
+
+    const activeMembers = await this.db
+      .select({ id: groupMembers.id, displayName: groupMembers.displayName })
+      .from(groupMembers)
+      .where(and(eq(groupMembers.groupId, id), isNull(groupMembers.leftAt)));
+
+    const target = activeMembers.find((m) => m.id === memberId);
+    if (!target) {
+      throw new NotFoundException({
+        code: 'MEMBER_NOT_FOUND',
+        message: 'Anggota tidak ditemukan di grup ini.',
+      });
+    }
+
+    const lower = normalized.toLowerCase();
+    if (activeMembers.some((m) => m.id !== memberId && m.displayName.trim().toLowerCase() === lower)) {
+      throw new ConflictException({
+        code: 'DUPLICATE_PARTICIPANT_NAME',
+        message: 'Nama tersebut sudah dipakai anggota lain di grup ini.',
+      });
+    }
+
+    const [updated] = await this.db
+      .update(groupMembers)
+      .set({ displayName: normalized })
+      .where(and(eq(groupMembers.id, memberId), eq(groupMembers.groupId, id)))
+      .returning();
+    return updated;
+  }
+
+  @Delete(':id/members/:memberId')
+  async removeGroupMember(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Param('memberId') memberId: string,
+  ) {
+    const actor = await this.assertGroupMember(id, user.id);
+    if (actor.role !== 'owner') {
+      throw new ForbiddenException({
+        code: 'OWNER_ONLY',
+        message: 'Hanya pemilik grup yang dapat menghapus anggota.',
+      });
+    }
+
+    const [target] = await this.db
+      .select()
+      .from(groupMembers)
+      .where(and(eq(groupMembers.id, memberId), eq(groupMembers.groupId, id), isNull(groupMembers.leftAt)))
+      .limit(1);
+    if (!target) {
+      throw new NotFoundException({
+        code: 'MEMBER_NOT_FOUND',
+        message: 'Anggota tidak ditemukan di grup ini.',
+      });
+    }
+    if (target.role === 'owner') {
+      throw new ConflictException({
+        code: 'CANNOT_REMOVE_OWNER',
+        message: 'Pemilik grup tidak dapat dihapus dari grup.',
+      });
+    }
+
+    await this.assertNoOpenPublishedDebt(id, memberId);
+
+    await this.db
+      .update(groupMembers)
+      .set({ leftAt: new Date() })
+      .where(and(eq(groupMembers.id, memberId), eq(groupMembers.groupId, id)));
+    return { ok: true };
+  }
+
+  @Post(':id/leave')
+  async leaveGroup(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    const actor = await this.assertGroupMember(id, user.id);
+    if (actor.role === 'owner') {
+      throw new ConflictException({
+        code: 'OWNER_CANNOT_LEAVE',
+        message: 'Pemilik grup tidak dapat keluar dari grup miliknya sendiri.',
+      });
+    }
+
+    await this.assertNoOpenPublishedDebt(id, actor.id);
+
+    await this.db
+      .update(groupMembers)
+      .set({ leftAt: new Date() })
+      .where(and(eq(groupMembers.id, actor.id), eq(groupMembers.groupId, id)));
+    return { ok: true };
   }
 
   @Post(':id/join-link/rotate')

@@ -6,11 +6,14 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import okhttp3.ConnectionPool
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 
 @Serializable
 data class GroupSummaryDto(
@@ -50,6 +53,17 @@ private data class SupabaseIdTokenPayload(
 )
 
 @Serializable
+data class DeleteMyDataResultDto(
+    val ok: Boolean = false,
+    val deletedPaymentMethods: Int = 0,
+    val deletedDeviceTokens: Int = 0,
+    val deletedDraftBills: Int = 0,
+    val deletedSoloBills: Int = 0,
+    val deletedSoloGroups: Int = 0,
+    val keptSharedGroups: Int = 0,
+)
+
+@Serializable
 data class SupabaseUserDto(
     val id: String,
     val email: String? = null,
@@ -67,8 +81,20 @@ class BagiInApi(
     private val baseUrl: String = BuildConfig.API_BASE_URL.trimEnd('/'),
     private val supabaseUrl: String = BuildConfig.SUPABASE_URL.trimEnd('/'),
     private val supabaseAnonKey: String = BuildConfig.SUPABASE_ANON_KEY,
-    private val http: OkHttpClient = OkHttpClient(),
+    private val http: OkHttpClient = sharedHttpClient,
 ) {
+    companion object {
+        // Share one pooled OkHttpClient across repositories/screens to reuse HTTP/2 & TLS connections.
+        val sharedHttpClient: OkHttpClient = OkHttpClient.Builder()
+            .connectionPool(ConnectionPool(5, 5, TimeUnit.MINUTES))
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .writeTimeout(20, TimeUnit.SECONDS)
+            .callTimeout(25, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .build()
+    }
+
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
 
@@ -129,11 +155,29 @@ class BagiInApi(
             .header("Authorization", "Bearer $accessToken")
             .get()
             .build()
-        http.newCall(req).execute().use { res ->
-            val body = res.body?.string().orEmpty()
-            check(res.isSuccessful) { "HTTP ${res.code}: $body" }
-            json.decodeFromString<GroupsResponseDto>(body).groups
+
+        var lastError: Throwable? = null
+        for (attempt in 0..1) {
+            var retryStatusCode = false
+            try {
+                http.newCall(req).execute().use { res ->
+                    val body = res.body?.string().orEmpty()
+                    if (attempt == 0 && (res.code == 502 || res.code == 503 || res.code == 504)) {
+                        retryStatusCode = true
+                    } else {
+                        check(res.isSuccessful) { "HTTP ${res.code}: $body" }
+                        return@withContext json.decodeFromString<GroupsResponseDto>(body).groups
+                    }
+                }
+            } catch (err: IOException) {
+                lastError = err
+                if (attempt == 1) throw err
+            }
+            if (retryStatusCode || lastError != null) {
+                kotlinx.coroutines.delay(350)
+            }
         }
+        throw lastError ?: IOException("Koneksi gagal. Coba muat ulang.")
     }
 
     suspend fun requestReceiptUploadUrl(
@@ -153,6 +197,20 @@ class BagiInApi(
             json.decodeFromString<SignedUploadResponseDto>(body)
         }
     }
+
+    suspend fun deleteMyData(accessToken: String): DeleteMyDataResultDto =
+        withContext(Dispatchers.IO) {
+            val req = Request.Builder()
+                .url("$baseUrl/me/data")
+                .header("Authorization", "Bearer $accessToken")
+                .delete()
+                .build()
+            http.newCall(req).execute().use { res ->
+                val body = res.body?.string().orEmpty()
+                check(res.isSuccessful) { "Gagal menghapus data (HTTP ${res.code}): $body" }
+                json.decodeFromString<DeleteMyDataResultDto>(body)
+            }
+        }
 
     suspend fun uploadJpegToSignedUrl(signedUrl: String, jpegBytes: ByteArray) =
         withContext(Dispatchers.IO) {

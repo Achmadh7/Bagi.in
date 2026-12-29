@@ -1,6 +1,6 @@
-// Minimal service worker: caches static shell assets + handles high-urgency push pop-ups.
+// Minimal service worker: caches static shell + immutable Next.js assets, handles push pop-ups.
 // API mutations and share-link data stay network-first to avoid stale bills on iOS Safari.
-const CACHE_NAME = 'bagiin-shell-v2';
+const CACHE_NAME = 'bagiin-shell-v3';
 const SHELL_URLS = ['/manifest.webmanifest', '/icon.svg'];
 
 self.addEventListener('install', (event) => {
@@ -23,8 +23,25 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+
   if (SHELL_URLS.includes(url.pathname)) {
     event.respondWith(caches.match(request).then((cached) => cached || fetch(request)));
+    return;
+  }
+
+  // Immutable content-hashed Next.js chunks are safe to serve cache-first on slow mobile data.
+  if (url.pathname.startsWith('/_next/static/')) {
+    event.respondWith(
+      caches.open(CACHE_NAME).then(async (cache) => {
+        const cached = await cache.match(request);
+        if (cached) return cached;
+        const response = await fetch(request);
+        if (response.ok) {
+          cache.put(request, response.clone()).catch(() => undefined);
+        }
+        return response;
+      }),
+    );
   }
 });
 
@@ -47,8 +64,12 @@ self.addEventListener('push', (event) => {
       body,
       tag,
       renotify: true,
+      requireInteraction: true,
       icon: '/icon.svg',
-      vibrate: [150, 80, 150],
+      badge: '/icon.svg',
+      vibrate: [200, 100, 200],
+      timestamp: Date.now(),
+      actions: [{ action: 'open', title: 'Buka' }],
       data: { url },
     }),
   );
@@ -56,11 +77,12 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const targetUrl = (event.notification.data && event.notification.data.url) || '/';
+  const rawTarget = (event.notification.data && event.notification.data.url) || '/';
+  const targetUrl = new URL(rawTarget, self.location.origin).href;
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
       for (const client of clients) {
-        if ('focus' in client && client.url.includes(self.location.origin)) {
+        if ('focus' in client && client.url.startsWith(self.location.origin)) {
           if ('navigate' in client) client.navigate(targetUrl);
           return client.focus();
         }
